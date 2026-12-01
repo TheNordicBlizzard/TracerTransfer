@@ -1,21 +1,19 @@
 # Changelog
 
-## [0.1.7] - não publicada
+## [0.1.7] - 2026-12-01 — Aviso na inicialização e painel de transferências
 
 ### Adicionado
-- Servidor: `TRACER_SUPPORT_CONTACT` opcional, enviado ao cliente na resposta do heartbeat.
-- Cliente: guarda o contato de suporte para mostrá-lo mesmo sem conexão.
-- Regra e janela do aviso de inicialização, compartilhadas por cliente e entregador (`common/`).
-- Cliente: aviso ao iniciar com o Windows; na versão instalada, o início no login é ativado uma única vez e a opção vem marcada no instalador.
-- Entregador: modo `--notice` mostra o aviso lendo um status público sem segredos, que o serviço grava apenas se a pasta existir. O aviso devolve o foco do teclado à janela que estava em uso.
-- Entregador: `Enable-Notice.ps1` (configuração única, com `-Remove`); a atualização e a desinstalação fecham os avisos abertos antes de mexer no executável. O status público fica em `<base>\public`, dentro da base protegida, e só é gravado se a pasta pertencer a SYSTEM ou Administradores.
-- O aviso do Entregador acompanha ajustes do relógio do Windows. No cliente, uma escolha sobre o início automático feita por uma pessoa (no programa ou no instalador aberto manualmente) não é alterada depois. A tela mostra o estado real do início automático, inclusive quando foi o instalador que o ativou.
-- Servidor: guarda a versão informada pelo cabeçalho `X-Tracer-Version` e a devolve na lista de dispositivos.
-- Cliente e entregador informam a própria versão ao servidor.
-- Painel: regras de status, filtros, contagens e arquivados em funções testadas separadamente.
-- Painel: Transferências como tela inicial com busca, filtros e detalhe por linha; ativação em painel próprio com cópia do código; coluna de versão; arquivados ocultos por padrão; revogação em dois cliques; aba Sistema.
-- Painel: o botão de revogar aparece só em códigos que ainda podem ser usados. Atualizar o servidor com backup: o banco ganha a coluna `devices.version`.
-- Painel: a atualização automática e os botões de detalhe e revogação mantêm o foco do teclado.
+- **Aviso na inicialização do Windows:** um aviso no canto da tela mostra que o programa está rodando e se há conexão com o servidor. Com conexão, some em 8 s; sem confirmação em 60 s, informa quem procurar e fica até ser fechado. Não toca som e não tira o foco do teclado.
+  - Cliente: aparece quando o programa inicia na bandeja. Na versão instalada, o início com o Windows é ativado uma única vez; a escolha de uma pessoa (no programa ou no instalador aberto manualmente) não é alterada depois, e a tela mostra o estado real, inclusive quando foi o instalador que o ativou. A opção vem marcada no instalador.
+  - Entregador: modo `--notice`, que lê um status sem segredos em `<base>\public`. Exige a configuração única `Enable-Notice.ps1`, como administrador (`-Remove` desfaz). A atualização e a desinstalação fecham os avisos abertos. Nos primeiros 4 minutos depois de ligar o computador não acusa falha, e acompanha ajustes do relógio.
+  - Contato de suporte: o servidor envia o texto configurado em `TRACER_SUPPORT_CONTACT` e o cliente o guarda; sem ele, o aviso diz "empresa responsável".
+- **Painel:** Transferências como tela inicial, com busca, filtros por loja e status (na fila, em entrega, entregue, conflito, incerto) e detalhe por linha; ativação de dispositivos em painel próprio, com cópia do código; coluna de versão; dispositivos revogados e códigos usados, revogados ou vencidos ficam ocultos até "Mostrar arquivados" (nada é apagado); revogação de dispositivo em dois cliques; aba Sistema com a saúde do servidor, usuários e o histórico antigo. A atualização automática preserva busca, filtros, linha aberta e foco do teclado.
+- **Versão por dispositivo:** cliente e entregador informam a versão no cabeçalho `X-Tracer-Version`, que servidores antigos ignoram.
+
+### Atenção ao implantar
+- **Servidor:** o banco ganha a coluna `devices.version` ao iniciar (migração aditiva). Faça backup do banco antes. Um servidor da versão anterior continua funcionando com o banco já migrado. Atualize o servidor primeiro.
+- **Entregador no laboratório:** depois de atualizar, rode `Enable-Notice.ps1` uma vez, como administrador e em janela autorizada, para o aviso aparecer.
+- **Lojas:** o cliente ativa o início com o Windows na primeira execução da nova versão.
 
 ## [0.1.6] - 2026-11-17 — Autoatualização do Entregador em Windows não inglês
 
