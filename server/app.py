@@ -1,6 +1,7 @@
 """Application factory. Production listener must remain loopback-only."""
 import logging
 import json
+import os
 from contextlib import asynccontextmanager
 import secrets
 import sqlite3
@@ -44,11 +45,18 @@ class Heartbeat(Model):
     error: str | None = Field(default=None, max_length=1000)
 
 
+def _support_contact():
+    """Optional deployment text shown by clients when they cannot connect."""
+    value = os.environ.get('TRACER_SUPPORT_CONTACT', '').strip()
+    return value if 1 <= len(value) <= 80 and value.isprintable() else None
+
+
 def create_app(data_dir, max_size=20*1024*1024, *, output_dir=None, delivery_mode='direct'):
     from server.storage import Storage
     from server.dashboard import HTML
     if max_size <= 0:
         raise ValueError('max_size must be positive')
+    support_contact = _support_contact()
     db = Database(data_dir)
     auth = Auth(db)
     storage = Storage(db, max_size, output_dir=output_dir, delivery_mode=delivery_mode)
@@ -189,7 +197,7 @@ def create_app(data_dir, max_size=20*1024*1024, *, output_dir=None, delivery_mod
         with db.connect(write=True) as c:
             c.execute('UPDATE devices SET last_seen=?,pending=?,error=? WHERE id=?',
                       (utcnow(),body.pending,body.error,device['id']))
-        return {'ok':True}
+        return {'ok':True, **({'support_contact': support_contact} if support_contact else {})}
 
     @app.put('/api/files/{filename}')
     async def upload(filename: str, request: Request):

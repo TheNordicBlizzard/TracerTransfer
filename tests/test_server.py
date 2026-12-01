@@ -213,3 +213,30 @@ def test_bootstrap_login(tmp_path):
         assert r.status_code == 200
         assert r.json()['role'] == 'admin'
         assert c.get('/api/me', headers={'Authorization':'Bearer '+r.json()['token']}).json() == {'username':'admin','role':'admin'}
+
+
+def _heartbeat_body(tmp_path):
+    from server.app import create_app
+    from server.users import bootstrap_admin
+    app = create_app(tmp_path, max_size=128)
+    bootstrap_admin(app.state.db, 'admin', PASSWORD)
+    with TestClient(app) as c:
+        token = c.post('/api/login', json={'username':'admin','password':PASSWORD}).json()['token']
+        d = device(c, {'Authorization':'Bearer '+token})
+        r = c.post('/api/heartbeat', headers={'Authorization':'Bearer '+d['token']}, json={'pending':0})
+        assert r.status_code == 200
+        return r.json()
+
+
+def test_heartbeat_returns_support_contact(tmp_path, monkeypatch):
+    monkeypatch.setenv('TRACER_SUPPORT_CONTACT', '  Empresa Exemplo  ')
+    assert _heartbeat_body(tmp_path) == {'ok':True,'support_contact':'Empresa Exemplo'}
+
+
+@pytest.mark.parametrize('value', [None, '', '   ', 'x'*81, 'a\nb'])
+def test_heartbeat_omits_missing_or_invalid_support_contact(tmp_path, monkeypatch, value):
+    if value is None:
+        monkeypatch.delenv('TRACER_SUPPORT_CONTACT', raising=False)
+    else:
+        monkeypatch.setenv('TRACER_SUPPORT_CONTACT', value)
+    assert _heartbeat_body(tmp_path) == {'ok':True}

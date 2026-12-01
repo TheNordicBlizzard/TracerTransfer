@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.7] - não publicada
+
+### Adicionado
+- Servidor: `TRACER_SUPPORT_CONTACT` opcional, enviado ao cliente na resposta do heartbeat.
+
 ## [0.1.6] - 2026-11-17 — Autoatualização do Entregador em Windows não inglês
 
 ### Corrigido

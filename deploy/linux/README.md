@@ -15,3 +15,15 @@ Instalação sem GUI; receptor em loopback `127.0.0.1:8765`, modo `queued`.
 - A instalação isolada não efetua o corte do endpoint público nem instala entregador no Windows. Cloudflared e receptor antigo permanecem preservados até homologação e migração coordenada.
 
 Estado concreto da VM, rede, testes e limites: `docs/LINUX_DEPLOYMENT.md`.
+
+## Contato de suporte mostrado nas lojas
+
+Opcional. Quando o cliente não consegue conectar, o aviso de inicialização mostra quem procurar. O texto (1 a 80 caracteres) vem do servidor, na resposta do heartbeat; sem a variável, o aviso fala em "empresa responsável".
+
+```bash
+sudo systemctl edit tracer-transfer
+# No drop-in:
+# [Service]
+# Environment="TRACER_SUPPORT_CONTACT=Empresa Exemplo"
+sudo systemctl restart tracer-transfer
+```
