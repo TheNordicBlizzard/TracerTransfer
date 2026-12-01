@@ -2,7 +2,8 @@
 SCRIPT = r'''
 let token='',isAdmin=false,sessionVersion=0,refreshSequence=0,usersSnapshot='',refreshError='';
 let lastData=null,lastActivations=[],currentTab='transfers',pendingRevoke='',activationSequence=0;
-let transfersSnapshot='',devicesSnapshot='',codesSnapshot='',storesSnapshot='';
+let transfersSnapshot='',devicesSnapshot='',codesSnapshot='',storesSnapshot='',filesSnapshot='';
+const toggles=new Map(),contactCells=new Map(),revokeButtons=new Map();
 const openRows=new Set();
 const $=id=>document.getElementById(id);
 function message(e){if(!e.stale)$('message').textContent=e.message||String(e)}
@@ -121,8 +122,10 @@ function renderTransfers(){
   const toggle=button(open?'▾ Ocultar':'▸ Detalhe',()=>{
    if(open)openRows.delete(item.receipt_id);else openRows.add(item.receipt_id);
    renderTransfers();
+   focus(toggles.get(item.receipt_id));
   });
   toggle.setAttribute('aria-expanded',String(open));
+  toggles.set(item.receipt_id,toggle);
   toggle.setAttribute('aria-label',(open?'Ocultar detalhe de ':'Ver detalhe de ')+(item.name||item.receipt_id));
   for(const value of [styled('span',timestamp(item.received_at),'mono'),store,item.name||'—',styled('span',formatSize(item.size),'mono'),statusBadge(state),toggle]){
    const cell=element('td');
@@ -166,24 +169,36 @@ function versionCell(device){
 function revokeCell(device){
  if(!device.enabled)return 'Revogado';
  const confirming=pendingRevoke===device.id;
- return button(confirming?'Confirmar revogação':'Revogar',async()=>{
-  if(!confirming){pendingRevoke=device.id;renderDevices();return}
+ const control=button(confirming?'Confirmar revogação':'Revogar',async()=>{
+  if(!confirming){pendingRevoke=device.id;renderDevices();focus(revokeButtons.get(device.id));return}
   pendingRevoke='';
   await api('/api/devices/'+encodeURIComponent(device.id),'DELETE');
   $('message').textContent='Dispositivo revogado.';
   await refresh();
  });
+ revokeButtons.set(device.id,control);
+ return control;
 }
 function renderDevices(){
  if(!lastData)return;
  const archived=$('showarchived').checked;
  const devices=(lastData.devices||[]).filter(d=>archived||!isArchivedDevice(d));
- const snapshot=JSON.stringify([isAdmin,pendingRevoke,devices.map(d=>[d,contact(d).textContent])]);
- if(snapshot===devicesSnapshot)return;
- devicesSnapshot=snapshot;
+ // Contact time changes on every heartbeat: it is updated in place, never by rebuilding.
+ const snapshot=JSON.stringify([isAdmin,pendingRevoke,devices.map(({last_seen,...rest})=>rest)]);
+ if(snapshot===devicesSnapshot){
+  for(const d of devices){
+   const cells=contactCells.get(d.id),fresh=contact(d);
+   cells.state.textContent=fresh.textContent;cells.state.className=fresh.className||'';
+   cells.seen.textContent=timestamp(d.last_seen);
+  }
+  return;
+ }
+ devicesSnapshot=snapshot;contactCells.clear();revokeButtons.clear();
  table('devices',['Nome / ID','Tipo','Situação','Último contato','Versão','Pendentes','Último erro',...(isAdmin?['Ação']:[])],devices.map(d=>{
   const identity=element('div',d.name);identity.append(element('br'),element('small',d.id));
-  const row=[identity,deviceRole(d.role||'sender'),contact(d),styled('span',timestamp(d.last_seen),'mono'),versionCell(d),d.pending,d.error||'—'];
+  const cells={state:contact(d),seen:styled('span',timestamp(d.last_seen),'mono')};
+  contactCells.set(d.id,cells);
+  const row=[identity,deviceRole(d.role||'sender'),cells.state,cells.seen,versionCell(d),d.pending,d.error||'—'];
   if(isAdmin)row.push(revokeCell(d));
   return row;
  }));
@@ -224,6 +239,9 @@ function renderSystem(){
  $('filesblock').hidden=!files.length;
  $('filestitle').textContent=queued?'Histórico de recebimentos diretos':'Arquivos recebidos';
  $('fileshint').textContent=(queued?'Registros do receptor direto anterior. Os envios atuais estão em Transferências. ':'')+'Últimos 1.000 registros, do mais recente ao mais antigo.';
+ const snapshot=JSON.stringify(files.map(f=>[f,names.get(f.device_id)]));
+ if(snapshot===filesSnapshot)return;
+ filesSnapshot=snapshot;
  if(!files.length){$('files').replaceChildren();return}
  table('files',['Arquivo','Dispositivo','Tamanho','Recebido em','SHA-256'],files.map(f=>[f.name,names.get(f.device_id)||f.device_id,formatSize(f.size),timestamp(f.received_at),f.sha256]));
 }
@@ -298,7 +316,8 @@ function clearAdminData(){
 function clearSession(){
  token='';isAdmin=false;sessionVersion++;refreshSequence++;refreshError='';
  clearAdminData();
- lastData=null;pendingRevoke='';devicesSnapshot='';
+ lastData=null;pendingRevoke='';devicesSnapshot='';filesSnapshot='';
+ toggles.clear();contactCells.clear();revokeButtons.clear();
  $('panel').hidden=true;$('admin').hidden=true;$('login').hidden=false;
  for(const id of ['devices','files','maintenanceinfo','identity','syncstatus'])$(id).replaceChildren();
  $('filesblock').hidden=true;$('tabsystem').textContent='Sistema';$('showarchived').checked=false;

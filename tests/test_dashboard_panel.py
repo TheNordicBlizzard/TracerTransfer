@@ -13,7 +13,11 @@ const vm=require('node:vm'),assert=require('node:assert/strict');
 class Element {
  constructor(tag='div'){this.tagName=tag;this.children=[];this.textContent='';this.value='';this.hidden=false;this.disabled=false;this.checked=false}
  append(...nodes){this.children.push(...nodes)}
- replaceChildren(...nodes){this.children=nodes;this.textContent=''}
+ replaceChildren(...nodes){
+  const removed=this.children.flatMap(function all(n){return typeof n==='string'?[]:[n,...n.children.flatMap(all)]});
+  if(removed.includes(document.activeElement)&&!nodes.includes(document.activeElement))document.activeElement=null;
+  this.children=nodes;this.textContent='';
+ }
  setAttribute(key,value){this[key]=value}
  focus(){document.activeElement=this}
 }
@@ -83,7 +87,9 @@ const shown=id=>!nodes[id].hidden;
  assert.doesNotMatch(table,/sha-one/);
  // Row detail.
  let toggle=buttons('deliveries')[0];assert.equal(toggle['aria-expanded'],'false');
+ toggle.focus();
  await toggle.onclick();
+ assert.equal(document.activeElement,buttons('deliveries')[0],'focus stays on the detail button');
  assert.match(text(nodes.deliveries),/sha-one/);assert.match(text(nodes.deliveries),/r1/);
  assert.equal(buttons('deliveries')[0]['aria-expanded'],'true');
  // Search, filters and counters as shortcuts.
@@ -119,7 +125,17 @@ const shown=id=>!nodes[id].hidden;
  assert.equal(buttons('activations','Revogar').length,1);
  nodes.showarchived.checked=false;nodes.showarchived.onchange();
  const deletes=()=>requests.filter(r=>r.method==='DELETE').map(r=>r.path);
+ // Stores keep reporting: only the contact columns change, so the table and focus stay.
+ const deviceGrid=nodes.devices.children[0],revoke=buttons('devices','Revogar')[1];
+ revoke.focus();
+ status.devices[0].last_seen=iso(-300);status.devices[1].last_seen=iso(-7200000);
+ await run('refresh()');
+ assert.equal(nodes.devices.children[0],deviceGrid,'contact updates must not rebuild the table');
+ assert.equal(document.activeElement,revoke);
+ assert.match(text(nodes.devices),/Sem contato há 2 h/);assert.doesNotMatch(text(nodes.devices),/Sem contato há 1 h/);
+ buttons('devices','Revogar')[0].focus();
  await buttons('devices','Revogar')[0].onclick();
+ assert.equal(document.activeElement,buttons('devices','Confirmar revogação')[0],'focus moves to the confirmation');
  assert.deepEqual(deletes(),[]);assert.equal(buttons('devices','Confirmar revogação').length,1);
  await run('refresh()');assert.equal(buttons('devices','Confirmar revogação').length,1);
  run("showTab('transfers')");run("showTab('devices')");
@@ -134,6 +150,8 @@ const shown=id=>!nodes[id].hidden;
  status.maintenance.backup_ok=false;status.files=[{device_id:'s1',name:'velho.oma',size:1,received_at:iso(0),sha256:'x'}];
  await run('refresh()');
  assert.equal(nodes.filesblock.hidden,false);assert.match(text(nodes.files),/velho\.oma/);
+ const filesGrid=nodes.files.children[0];await run('refresh()');
+ assert.equal(nodes.files.children[0],filesGrid,'unchanged history must not be rebuilt');
  assert.equal(nodes.tabsystem.textContent,'Sistema ▲');assert.match(nodes.maintenanceinfo.textContent,/Backup: Falha/);
  // Activation panel.
  await openAndCreate();
@@ -158,6 +176,7 @@ const shown=id=>!nodes[id].hidden;
  assert.equal(nodes.devicecredential.textContent,'');assert.match(nodes.message.textContent,/revogue/i);
  nodes.activatebutton.onclick();assert.equal(nodes.devicecredential.textContent,'');nodes.activationclose.onclick();
  // Review focus 5: demotion to operator closes the panel and drops admin data.
+ run("showTab('transfers')");assert.ok(shown('transferssection'));
  await openAndCreate();role='operator';await run('refresh()');
  assert.ok(nodes.activationpanel.hidden);assert.equal(nodes.devicecredential.textContent,'');
  assert.ok(shown('devicessection'));assert.ok(nodes.transferssection.hidden);assert.ok(nodes.activatebutton.hidden);
@@ -170,7 +189,9 @@ const shown=id=>!nodes[id].hidden;
  // Review focus 5: an expired session clears everything, including filters and open rows.
  role='admin';run('logout()');await login();
  await buttons('deliveries')[0].onclick();nodes.search.value='12';nodes.search.oninput();nodes.showarchived.checked=true;
+ nodes.statusfilter.value='delivered';nodes.storefilter.value='s1';
  await openAndCreate();unauthorized=true;await run('refresh()');
+ assert.equal(nodes.panel.inert,false);
  assert.ok(nodes.panel.hidden);assert.ok(nodes.activationpanel.hidden);assert.equal(nodes.search.value,'');
  assert.equal(nodes.statusfilter.value,'');assert.equal(nodes.storefilter.value,'');assert.equal(nodes.showarchived.checked,false);
  for(const id of ['devices','deliveries','activations','users','files','devicecredential','credentialinfo','deliverysummary','maintenanceinfo'])assert.equal(text(nodes[id]).trim(),'',id);

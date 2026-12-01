@@ -15,6 +15,7 @@
 - Painel: regras de status, filtros, contagens e arquivados em funções testadas separadamente.
 - Painel: Transferências como tela inicial com busca, filtros e detalhe por linha; ativação em painel próprio com cópia do código; coluna de versão; arquivados ocultos por padrão; revogação em dois cliques; aba Sistema.
 - Painel: o botão de revogar aparece só em códigos que ainda podem ser usados. Atualizar o servidor com backup: o banco ganha a coluna `devices.version`.
+- Painel: a atualização automática e os botões de detalhe e revogação mantêm o foco do teclado.
 
 ## [0.1.6] - 2026-11-17 — Autoatualização do Entregador em Windows não inglês
 
