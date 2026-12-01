@@ -44,7 +44,9 @@ def main(argv=None):
             else:
                 from client import config_ui
                 if agent.auto_update:  # Only the installed default profile.
-                    config_ui.ensure_default_startup(config_ui.ConfigurationService(agent.data_dir))
+                    service = config_ui.ConfigurationService(agent.data_dir)
+                    config_ui.ensure_default_startup(service)
+                    config_ui.sync_startup_state(service)
                 ui = config_ui.ClientUI(agent)
                 if args.background:
                     ui.root.after(500, ui.hide)

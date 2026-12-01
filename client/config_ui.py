@@ -3,6 +3,7 @@
 Application authorization does not protect files or processes from the OS user/admin.
 """
 from dataclasses import replace
+import hashlib
 import os
 from pathlib import Path
 import subprocess
@@ -94,12 +95,42 @@ def client_probe(agent, now=None):
     return Probe(connected, activated=config.activated, paused=config.paused)
 
 
+def startup_label(data_dir):
+    """HKCU Run value name; packaging/client.iss uses the same convention."""
+    return 'TracerTransfer-' + hashlib.sha256(str(Path(data_dir).resolve()).lower().encode()).hexdigest()[:16]
+
+
+def startup_registered(data_dir):
+    """Whether Windows will start this client at login; None when it cannot be read."""
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r'Software\Microsoft\Windows\CurrentVersion\Run') as key:
+            winreg.QueryValueEx(key, startup_label(data_dir))
+        return True
+    except FileNotFoundError:
+        return False
+    except (ImportError, OSError):
+        return None
+
+
+def sync_startup_state(service):
+    """The installer writes the Run value only, so the screen must follow the registry."""
+    try:
+        actual = startup_registered(service.data_dir)
+        if actual is None:
+            return
+        config = read_config(service.data_dir)
+        if config.startup_enabled != actual:
+            save_config(service.data_dir, replace(config, startup_enabled=actual))
+    except Exception:
+        pass  # Display only; the client keeps running.
+
+
 def set_startup(data_dir, enabled):
     if os.name != 'nt':
         raise OSError('Inicialização automática requer Windows.')
     import winreg
-    import hashlib
-    label = 'TracerTransfer-' + hashlib.sha256(str(Path(data_dir).resolve()).lower().encode()).hexdigest()[:16]
+    label = startup_label(data_dir)
     if getattr(sys, 'frozen', False):
         argv = [sys.executable]
     else:

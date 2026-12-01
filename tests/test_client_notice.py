@@ -115,11 +115,13 @@ def test_main_wires_notice_and_default_startup(tmp_path, monkeypatch, flags, ins
     monkeypatch.setattr(entry, 'Agent', Agent)
     monkeypatch.setattr(module, 'ClientUI', FakeUI)
     monkeypatch.setattr(module, 'ensure_default_startup', lambda service: enabled.append(service))
+    synced = []
+    monkeypatch.setattr(module, 'sync_startup_state', lambda service: synced.append(service))
     monkeypatch.setattr(updates.runtime, 'installed_client', lambda data_dir, once=False: installed)
     monkeypatch.setattr(common.notice_window, 'show_notice', lambda *a, **k: shown.append(k['audience']))
     monkeypatch.setattr(entry.signal, 'signal', lambda *a: None)
     assert entry.main(['--data-dir', str(tmp_path), *flags]) == 0
-    assert shown == ['store'] * notices and len(enabled) == defaults
+    assert shown == ['store'] * notices and len(enabled) == defaults == len(synced)
 
 
 def test_notice_failure_does_not_break_client(tmp_path, monkeypatch):
@@ -147,3 +149,28 @@ def test_interactive_install_records_the_choice_and_silent_update_does_not():
     assert 'procedure CurStepChanged(CurStep: TSetupStep);' in code
     assert 'if (CurStep = ssPostInstall) and not WizardSilent then' in code
     assert "startup-default.v1" in code
+
+
+@pytest.mark.parametrize('registered,saved', [(True, False), (False, True)])
+def test_screen_follows_the_real_startup_entry(tmp_path, monkeypatch, registered, saved):
+    """The installer writes the Run value without touching config.json."""
+    import client.config_ui as module
+    from client.state import read_config
+    save_config(tmp_path, Config(startup_enabled=saved))
+    monkeypatch.setattr(module, 'startup_registered', lambda data_dir: registered)
+    module.sync_startup_state(Service(tmp_path))
+    assert read_config(tmp_path).startup_enabled is registered
+    assert not (tmp_path / 'startup-default.v1').exists()
+
+
+def test_unknown_startup_entry_leaves_config_alone(tmp_path, monkeypatch):
+    import client.config_ui as module
+    monkeypatch.setattr(module, 'startup_registered', lambda data_dir: None)
+    module.sync_startup_state(Service(tmp_path))
+    assert not (tmp_path / 'config.json').exists()
+
+
+def test_startup_label_matches_what_set_startup_writes(tmp_path):
+    from client.config_ui import startup_label, startup_registered
+    assert startup_label(tmp_path).startswith('TracerTransfer-') and len(startup_label(tmp_path)) == 31
+    assert startup_registered(tmp_path) is False  # Read only; this folder has no entry.
