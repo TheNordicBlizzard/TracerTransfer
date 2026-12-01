@@ -83,8 +83,9 @@ const text=node=>[node.textContent,...node.children.map(text)].join(' ');
  assert.equal(nodes.adminnav.hidden,false);
  assert.equal(nodes.refresh.disabled,false);
  assert.match(nodes.filestitle.textContent,/Histórico de recebimentos diretos/);
- assert.match(nodes.statussummary.textContent,/1 recibos do servidor listados/);
- assert.match(nodes.deliverysummary.textContent,/1 pendente/);
+ assert.match(nodes.deliverysummary.textContent,/1 de 1 recibos/);
+ assert.equal(nodes.kpiqueuevalue.textContent,'1');
+ assert.match(text(nodes.deliveries),/Na fila/);
  assert.match(text(nodes.deliveries),/synthetic.oma/);
  assert.equal(run("contact({enabled:true,last_seen:new Date(Date.now()+60000).toISOString()}).textContent"),'Horário de contato inconsistente');
  const table=nodes.users.children[0];
@@ -126,6 +127,7 @@ const text=node=>[node.textContent,...node.children.map(text)].join(' ');
  run('clearSession()');
  for(const id of ['identity','syncstatus','users','devices','files','devicecredential','maintenanceinfo','deliverysummary'])assert.equal(text(nodes[id]).trim(),'');
  assert.equal(nodes.adminnav.hidden,true);
+ console.log('SCRIPT-COMPLETED');
 })().catch(error=>{console.error(error);process.exitCode=1});
 '''
     script = tmp_path / 'dashboard-redesign.cjs'
@@ -134,3 +136,4 @@ const text=node=>[node.textContent,...node.children.map(text)].join(' ');
     assert checked.returncode == 0, checked.stdout + checked.stderr
     result = subprocess.run(['node', str(script)], capture_output=True, text=True)
     assert result.returncode == 0, result.stdout + result.stderr
+    assert 'SCRIPT-COMPLETED' in result.stdout, result.stdout + result.stderr

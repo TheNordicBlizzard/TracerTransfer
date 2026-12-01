@@ -13,6 +13,7 @@
 - Servidor: guarda a versão informada pelo cabeçalho `X-Tracer-Version` e a devolve na lista de dispositivos.
 - Cliente e entregador informam a própria versão ao servidor.
 - Painel: regras de status, filtros, contagens e arquivados em funções testadas separadamente.
+- Painel: Transferências como tela inicial com busca, filtros e detalhe por linha; ativação em painel próprio com cópia do código; coluna de versão; arquivados ocultos por padrão; revogação em dois cliques; aba Sistema.
 
 ## [0.1.6] - 2026-11-17 — Autoatualização do Entregador em Windows não inglês
 

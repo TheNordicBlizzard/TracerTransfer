@@ -221,14 +221,15 @@ const text = element=>[element.textContent,...element.children.map(x=>typeof x==
 (async()=>{
  await run("document.getElementById('username').value='admin';document.getElementById('password').value='password';document.getElementById('loginform').onsubmit({preventDefault(){}})");
  assert.equal(elements.admin.hidden,false);
- assert.match(text(elements.devices),/Desatualizado/);
- assert.match(text(elements.devices),/Sem contato/);
+ assert.match(text(elements.devices),/Sem contato há 46 s/);
+ assert.match(text(elements.devices),/Sem contato registrado/);
  assert.match(text(elements.devices),/Desk <script>/);
  assert.match(text(elements.files),/<img>.txt/);
  assert.match(text(elements.users),/operator|Operador/);
  assert.equal(elements.password.value,'');
  const walk = node=>[node,...node.children.flatMap(child=>typeof child==='string'?[]:walk(child))];
  assert.match(text(elements.deliveries),/Conflito/);
+ await walk(elements.deliveries).find(node=>node.tagName==='button').onclick();
  assert.match(text(elements.deliveries),/destination_exists/);
  assert.match(text(elements.activations),/<script>/);
  await run("document.getElementById('devicename').value='Worker';document.getElementById('activationrole').value='delivery';document.getElementById('activationhours').value='24';document.getElementById('deviceform').onsubmit({preventDefault(){}})");
@@ -259,7 +260,7 @@ const text = element=>[element.textContent,...element.children.map(x=>typeof x==
  assert.equal(elements.panel.hidden,true);
  assert.equal(elements.admin.hidden,true);
  assert.equal(run('isAdmin'),false);
- for(const id of ['devices','files','users','devicecredential','statussummary','activations','deliveries'])assert.equal(text(elements[id]).trim(),'');
+ for(const id of ['devices','files','users','devicecredential','credentialinfo','activations','deliveries','deliverysummary','maintenanceinfo'])assert.equal(text(elements[id]).trim(),'');
  assert.equal(run('token'),'');
  // A late successful response from the old session must never repopulate data.
  invalid=false;
@@ -277,12 +278,14 @@ const text = element=>[element.textContent,...element.children.map(x=>typeof x==
  await pending;
  assert.equal(text(elements.devices).trim(),'');
  assert.equal(elements.panel.hidden,true);
+ console.log('SCRIPT-COMPLETED');
 })().catch(error=>{console.error(error);process.exitCode=1});
 '''
     script = tmp_path / 'dashboard-test.cjs'
     script.write_text('const SOURCE='+json.dumps(source)+';\n'+harness, encoding='utf-8')
     result = subprocess.run(['node', str(script)], capture_output=True, text=True)
     assert result.returncode == 0, result.stdout + result.stderr
+    assert 'SCRIPT-COMPLETED' in result.stdout, result.stdout + result.stderr
     assert 'innerHTML' not in source
     assert 'localStorage' not in source
     assert 'value="viewer"' not in HTML
