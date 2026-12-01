@@ -62,8 +62,11 @@ def validate_recipe(text):
         raise ValueError('Only the public client and optional origin profile may be bundled')
     if '[UninstallDelete]' in text or '[InstallDelete]' in text:
         raise ValueError('Data deletion sections are forbidden')
-    if any('Flags: unchecked' not in task for task in parsed['tasks']):
-        raise ValueError('Optional tasks must be unchecked by default')
+    tasks = {task.split('Name: "', 1)[1].split('"', 1)[0]: task for task in parsed['tasks']}
+    if set(tasks) != {'desktopicon', 'startup'} or 'Flags: unchecked' not in tasks['desktopicon']:
+        raise ValueError('Desktop shortcut must be unchecked by default')
+    if 'Flags:' in tasks['startup']:
+        raise ValueError('Login startup must be selected by default')
     registry = parsed['registry']
     if len(registry) != 1 or 'Root: HKCU;' not in registry[0] or 'Tasks: startup;' not in registry[0]:
         raise ValueError('Autostart must be one opt-in HKCU value')

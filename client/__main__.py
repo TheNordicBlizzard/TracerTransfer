@@ -6,6 +6,17 @@ from client.instance import SingleInstance
 from client.state import default_data_dir
 
 
+def open_notice(root, agent, data_dir):
+    try:
+        from common.notice_window import show_notice
+        from client.config_ui import client_probe
+        from client.support import load_contact
+        show_notice(root, lambda: client_probe(agent), audience='store',
+                    contact_fn=lambda: load_contact(data_dir))
+    except Exception:
+        pass  # The notice is optional; the client keeps working without it.
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description='TracerTransfer Windows client')
     parser.add_argument('--data-dir', default=str(default_data_dir()))
@@ -31,10 +42,13 @@ def main(argv=None):
             elif args.headless:
                 agent.run()
             else:
-                from client.config_ui import ClientUI
-                ui = ClientUI(agent)
+                from client import config_ui
+                if agent.auto_update:  # Only the installed default profile.
+                    config_ui.ensure_default_startup(config_ui.ConfigurationService(agent.data_dir))
+                ui = config_ui.ClientUI(agent)
                 if args.background:
                     ui.root.after(500, ui.hide)
+                    ui.root.after(600, lambda: open_notice(ui.root, agent, args.data_dir))
                 ui.run()
         finally:
             agent.close()

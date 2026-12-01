@@ -92,6 +92,8 @@ def main():
                     device_id='QA-only', installation_id='QA-only',
                     protected_token=protect_token(secret))
     save_config(data, config)
+    # Keep the startup-preference comparison meaningful: the one-time default is already done.
+    (data / 'startup-default.v1').write_text('1', encoding='ascii')
     snapshot = data / 'spool' / 'fixture'; snapshot.parent.mkdir()
     snapshot.write_bytes(b'SYNTHETIC LOCAL QUEUE - NEVER INDUSTRIAL\r\n')
     agent = Agent(data)

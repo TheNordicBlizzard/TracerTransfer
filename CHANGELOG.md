@@ -6,6 +6,7 @@
 - Servidor: `TRACER_SUPPORT_CONTACT` opcional, enviado ao cliente na resposta do heartbeat.
 - Cliente: guarda o contato de suporte para mostrá-lo mesmo sem conexão.
 - Regra e janela do aviso de inicialização, compartilhadas por cliente e entregador (`common/`).
+- Cliente: aviso ao iniciar com o Windows; na versão instalada, o início no login é ativado uma única vez e a opção vem marcada no instalador.
 
 ## [0.1.6] - 2026-11-17 — Autoatualização do Entregador em Windows não inglês
 

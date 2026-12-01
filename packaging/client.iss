@@ -55,7 +55,7 @@ WelcomeLabel2=Este é um piloto NÃO ASSINADO do TracerTransfer Cliente {#AppVer
 
 [Tasks]
 Name: "desktopicon"; Description: "Criar atalho na área de trabalho"; Flags: unchecked
-Name: "startup"; Description: "Iniciar na bandeja ao entrar no Windows (opcional)"; Flags: unchecked
+Name: "startup"; Description: "Iniciar na bandeja ao entrar no Windows"
 
 [Files]
 Source: "{#ClientExe}"; DestDir: "{app}"; DestName: "TracerCliente.exe"; Flags: ignoreversion

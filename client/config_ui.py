@@ -14,6 +14,7 @@ import time
 from client.auth import Authorizer, AuthorizationError
 from client.state import Config, read_config, save_config, protect_token, COMPANY_SERVER, baseline_folder
 from client.activation import ActivationService
+from common.notice import Probe
 
 
 class ConfigurationService:
@@ -65,6 +66,31 @@ class ConfigurationService:
         changed = Path(folder).resolve() != Path(config.source_dir).resolve() if config.source_dir else True
         save_config(self.data_dir, replace(config, source_dir=str(Path(folder).resolve()),
                     activation_baseline=baseline if changed else config.activation_baseline))
+
+
+def ensure_default_startup(service):
+    """Enable login startup once; afterwards the user's choice stands."""
+    marker = Path(service.data_dir) / 'startup-default.v1'
+    try:
+        if marker.exists():
+            return False
+        service.startup(True)
+        marker.write_text('1', encoding='ascii')
+        return True
+    except Exception:
+        return False  # Retried on the next start; transfers must still run.
+
+
+def client_probe(agent, now=None):
+    """Startup notice input. Status lives in memory, so contact is from this run."""
+    try:
+        config = read_config(agent.data_dir)
+    except Exception:
+        return Probe(connected=False)
+    now = time.time() if now is None else now
+    heartbeat = agent.status.last_heartbeat
+    connected = heartbeat is not None and 0 <= now - heartbeat <= 45
+    return Probe(connected, activated=config.activated, paused=config.paused)
 
 
 def set_startup(data_dir, enabled):
