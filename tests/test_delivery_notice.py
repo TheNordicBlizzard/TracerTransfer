@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
 import json
+import os
 
 import pytest
 
@@ -9,6 +10,14 @@ from tests.test_delivery_agent import FakeBackend, environment, make_agent  # no
 
 NOW = datetime(2026, 12, 1, 12, 0, 0, tzinfo=timezone.utc)
 STARTED = NOW - timedelta(minutes=5)
+
+
+@pytest.fixture(autouse=True)
+def trusted_folder(monkeypatch, request):
+    """Test folders belong to the test user; Enable-Notice makes Administrators the owner."""
+    if 'real_sid' not in request.node.name:
+        import delivery.public_status as module
+        monkeypatch.setattr(module, 'folder_owner', lambda path: 'S-1-5-32-544', raising=False)
 
 
 def test_status_folder_is_a_sibling_of_the_private_base(tmp_path):
@@ -39,7 +48,7 @@ def test_publish_swallows_write_errors(tmp_path, monkeypatch):
     (tmp_path / 'base-Status').mkdir()
     def boom(*a, **k):
         raise PermissionError('denied')
-    monkeypatch.setattr(module, 'atomic_json', boom)
+    monkeypatch.setattr(module.os, 'replace', boom)
     module.publish(tmp_path / 'base' / 'data', 'ok')
 
 
@@ -140,3 +149,42 @@ def test_notice_window_runs_until_closed_and_is_single_per_session(tmp_path, mon
         assert len(shown) == 1
     finally:
         module._release(held)
+
+
+def test_publish_refuses_a_folder_an_ordinary_user_created(tmp_path, monkeypatch):
+    """ProgramData lets users create folders: never write into one they prepared."""
+    import delivery.public_status as module
+    folder = tmp_path / 'base-Status'
+    folder.mkdir()
+    monkeypatch.setattr(module, 'folder_owner', lambda path: 'S-1-5-21-1-2-3-1001')
+    module.publish(tmp_path / 'base' / 'data', 'ok')
+    assert not list(folder.iterdir())
+
+
+def test_publish_refuses_when_owner_cannot_be_read(tmp_path, monkeypatch):
+    import delivery.public_status as module
+    folder = tmp_path / 'base-Status'
+    folder.mkdir()
+    def boom(path):
+        raise OSError('denied')
+    monkeypatch.setattr(module, 'folder_owner', boom)
+    module.publish(tmp_path / 'base' / 'data', 'ok')
+    assert not list(folder.iterdir())
+
+
+def test_publish_never_writes_through_a_planted_temp_file(tmp_path):
+    from delivery.public_status import publish
+    folder = tmp_path / 'base-Status'
+    folder.mkdir()
+    victim = tmp_path / 'victim.txt'
+    victim.write_text('keep', encoding='utf-8')
+    os.link(victim, folder / 'status.tmp')  # A predictable temp name would truncate the victim.
+    publish(tmp_path / 'base' / 'data', 'ok')
+    assert victim.read_text(encoding='utf-8') == 'keep'
+    assert (folder / 'status.json').is_file()
+    assert sorted(p.name for p in folder.iterdir()) == ['status.json', 'status.tmp']
+
+
+def test_folder_owner_reports_the_real_sid(tmp_path):
+    from delivery.public_status import folder_owner
+    assert folder_owner(tmp_path).startswith('S-1-5-')

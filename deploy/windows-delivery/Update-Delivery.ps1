@@ -38,6 +38,12 @@ function WaitReady([datetime]$Since){
     }while((Get-Date) -lt $deadline)
     return $false
 }
+# A startup notice left open in a user session runs this same file and would lock it.
+function CloseNotices{
+    $notices=@(Get-CimInstance Win32_Process -Filter "Name='TracerEntregador.exe'" | Where-Object {$_.ExecutablePath -eq $exe -and $_.CommandLine -match '(^|\s)--notice(\s|$)'})
+    foreach($n in $notices){Stop-Process -Id $n.ProcessId -Force -ErrorAction SilentlyContinue}
+    if($notices.Count){Wait-Process -Id @($notices | ForEach-Object {$_.ProcessId}) -Timeout 15 -ErrorAction SilentlyContinue}
+}
 # Each application retains its own executable-only recovery copy.
 $tag=[Guid]::NewGuid().ToString('N')
 $backup="$exe.previous.$tag"
@@ -48,6 +54,7 @@ try{
     Stop-Service $id
     (Get-Service $id).WaitForStatus('Stopped',[TimeSpan]::FromSeconds(60))
     $stopConfirmed=$true
+    CloseNotices
     Copy-Item -LiteralPath $exe -Destination $backup
     $haveBackup=$true
     Copy-Item -LiteralPath $BinaryPath -Destination $incoming
@@ -62,6 +69,7 @@ try{
     if(!$stopConfirmed){throw 'Stop was not confirmed; no binary replacement or automatic restart allowed'}
     Stop-Service $id -ErrorAction SilentlyContinue
     (Get-Service $id).WaitForStatus('Stopped',[TimeSpan]::FromSeconds(60))
+    CloseNotices
     if($haveBackup){Copy-Item -LiteralPath $backup -Destination $exe -Force}
     $since=Get-Date
     Start-Service $id

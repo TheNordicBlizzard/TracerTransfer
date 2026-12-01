@@ -414,7 +414,7 @@ def test_agent_integrates_with_real_queued_backend(tmp_path, expected):
             agent.close()
 
 
-@pytest.mark.parametrize('script_name', ['Install-Delivery.ps1','Update-Delivery.ps1','Uninstall-Delivery.ps1'])
+@pytest.mark.parametrize('script_name', ['Install-Delivery.ps1','Update-Delivery.ps1','Uninstall-Delivery.ps1','Enable-Notice.ps1'])
 def test_deployment_validate_only_rejects_untrusted_wrapper_without_changes(tmp_path, script_name):
     if os.name != 'nt':
         pytest.skip('Windows PowerShell validation')

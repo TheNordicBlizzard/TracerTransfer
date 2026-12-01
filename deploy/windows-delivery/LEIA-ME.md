@@ -33,5 +33,20 @@ O destino padrão é `C:\FreeForm\Tracer`; deve existir e seus arquivos são pre
 - `Update-Delivery.ps1 -ExpectedBinarySha256 ... -ValidateOnly` valida antes da atualização. Arquivo anterior fica como `.previous`; identidade e journal não são restaurados para versões antigas. Arquivar/verificar backup anterior antes de nova atualização.
 - `Uninstall-Delivery.ps1 -ValidateOnly` valida retirada. Retirada real preserva saída, credencial DPAPI e journal, remove somente grants explícitos do SID do serviço no destino e admite retomada se SCM já foi removido. Revogar o dispositivo no painel ao aposentar.
 
+## Aviso na inicialização do Windows (opcional)
+
+O serviço não consegue abrir janelas. Para mostrar o aviso no canto da tela quando alguém entra no Windows, rodar **uma vez**, em PowerShell elevado, em janela autorizada e com o Entregador já na versão 0.1.7 ou mais nova:
+
+```powershell
+.\deploy\windows-delivery\Enable-Notice.ps1 -ValidateOnly
+.\deploy\windows-delivery\Enable-Notice.ps1
+```
+
+O script cria `<base>-Status` (só leitura para usuários, com estado, horário e versão, sem segredos), dá a Usuários leitura e execução **somente** em `<base>\bin` e registra o aviso no início do Windows (`HKLM\...\Run`, via `conhost.exe --headless` para não abrir janela de console). Dados, journal e identidade continuam privados.
+
+O aviso diz "Conectado" e some sozinho; se não houver confirmação, orienta a chamar a T.I. e fica na tela até ser fechado. Nos primeiros 4 minutos depois de ligar o computador ele não acusa falha, porque o serviço tem início atrasado. A atualização fecha o aviso antes de trocar o executável.
+
+Para desfazer: `Enable-Notice.ps1 -Remove`.
+
 ## Limitações da entrega
 Piloto sem assinatura Authenticode. Não homologa reboot Windows, Windows limpo, corte público, consumo/interpretação FreeForm nem backup externo. Testes de confirmação perdida/TLS usam também um servidor sintético local, explicitamente separado da integração real com a VM. Consulte `docs/DELIVERY_WINDOWS_VALIDATION.md` no projeto para evidência completa.

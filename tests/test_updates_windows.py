@@ -541,7 +541,16 @@ function Get-FileHash {param($LiteralPath,$Algorithm)
  if($LiteralPath.EndsWith('TracerTransferDelivery.exe')){return @{Hash='923111C7142B3DC783A3C722B19B8A21BCB78222D7A136AC33F0CA8A29F4CB66'}}
  Microsoft.PowerShell.Utility\Get-FileHash -LiteralPath $LiteralPath -Algorithm SHA256
 }
+function Get-NoticeFixture {
+ $exe=$env:TT_BASE+'\bin\TracerEntregador.exe'
+ [pscustomobject]@{ProcessId=11;ExecutablePath=$exe;CommandLine=('"'+$exe+'" --notice --data-dir x')}
+ [pscustomobject]@{ProcessId=12;ExecutablePath=$exe;CommandLine=('"'+$exe+'" --data-dir x --output-dir y')}
+ [pscustomobject]@{ProcessId=13;ExecutablePath='C:\other\TracerEntregador.exe';CommandLine='other --notice'}
+}
+function Stop-Process {param($Id,[switch]$Force,$ErrorAction) $global:calls.Add('kill:'+$Id)}
+function Wait-Process {param($Id,$Timeout,$ErrorAction)}
 function Get-CimInstance {param($ClassName,$Filter)
+ if($Filter -eq "Name='TracerEntregador.exe'"){return Get-NoticeFixture}
  if($ClassName -eq 'Win32_Service'){return [pscustomobject]@{State=$global:state;PathName=($env:TT_BASE+'\TracerTransferDelivery.exe');StartName='NT AUTHORITY\LocalService';ProcessId=100}}
  if($ClassName -eq 'Win32_Process'){return [pscustomobject]@{ExecutablePath=($env:TT_BASE+'\bin\TracerEntregador.exe');ParentProcessId=100;CreationDate=([datetime]'2999-01-01Z')}}
  throw 'Unexpected fixture CIM'
@@ -559,6 +568,7 @@ function Start-Service {param($Name)
 }
 if($env:TT_MODE -eq 'wrongproc'){
  function Get-CimInstance {param($ClassName,$Filter)
+  if($Filter -eq "Name='TracerEntregador.exe'"){return Get-NoticeFixture}
   if($ClassName -eq 'Win32_Service'){return [pscustomobject]@{State=$global:state;PathName=($env:TT_BASE+'\TracerTransferDelivery.exe');StartName='NT AUTHORITY\LocalService';ProcessId=100}}
   $path=if($global:starts -eq 1){'C:\wrong.exe'}else{$env:TT_BASE+'\bin\TracerEntregador.exe'}
   return [pscustomobject]@{ExecutablePath=$path;ParentProcessId=100;CreationDate=([datetime]'2999-01-01Z')}
@@ -589,7 +599,48 @@ exit $code
     else:
         backups = list((base / 'bin').glob('*.previous.*'))
         assert len(backups) == 1 and backups[0].read_bytes() == b'original'
-        assert calls == (['stop', 'start'] if mode == 'success' else ['stop', 'start', 'stop', 'start'])
+        # Only the notice running the installed exe is closed, before each binary swap.
+        once = ['stop', 'kill:11', 'start']
+        assert calls == (once if mode == 'success' else once * 2)
+
+
+@pytest.mark.skipif(os.name != 'nt', reason='Windows ACLs required')
+def test_notice_grant_survives_binary_swap_and_passes_update_guard(tmp_path):
+    """Real ACLs on a scratch folder: the grant Enable-Notice gives to Users."""
+    enable = (ROOT / 'deploy/windows-delivery/Enable-Notice.ps1').read_text(encoding='utf-8')
+    grant = '*S-1-5-32-545:(OI)(CI)RX'
+    assert grant in enable
+    guard = Path(ROOT / 'updates' / 'windows.py').read_text(encoding='utf-8')
+    rights = ['Write', 'Delete', 'DeleteSubdirectoriesAndFiles', 'ChangePermissions', 'TakeOwnership']
+    for right in rights:
+        assert f'$r.FileSystemRights -band [Security.AccessControl.FileSystemRights]::{right}' in guard
+    script = tmp_path / 'acl.ps1'
+    mask = ' -or '.join(f'($r.FileSystemRights -band [Security.AccessControl.FileSystemRights]::{r})' for r in rights)
+    body = r"""$ErrorActionPreference='Stop'
+$bin=$env:TT_BIN
+$exe="$bin\TracerEntregador.exe"
+Set-Content $exe 'old'
+& icacls.exe $bin /grant '__GRANT__' | Out-Null
+Set-Content "$exe.incoming" 'new'
+Move-Item -LiteralPath "$exe.incoming" -Destination $exe -Force
+foreach($p in @($bin,$exe)){
+ $users=@((Get-Acl -LiteralPath $p).Access | Where-Object {$_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value -eq 'S-1-5-32-545'})
+ $run=@($users | Where-Object {$_.FileSystemRights -band [Security.AccessControl.FileSystemRights]::ExecuteFile}).Count
+ $bad=@($users | Where-Object {$r=$_; __MASK__}).Count
+ Write-Output "$([int]($run -gt 0)) $bad"
+}
+"""
+    script.write_text(body.replace('__GRANT__', grant).replace('__MASK__', mask), encoding='utf-8-sig')
+    folder = tmp_path / 'bin'
+    folder.mkdir()
+    # Isolate from the temp folder's inherited ACL, like the protected install base.
+    subprocess.run(['icacls.exe', str(folder), '/inheritance:r', '/grant:r',
+                    f'{os.environ["USERDOMAIN"]}\\{os.environ["USERNAME"]}:(OI)(CI)F'], check=True, capture_output=True)
+    result = subprocess.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+                             '-File', str(script)], capture_output=True, text=True, errors='replace',
+                            env={**os.environ, 'TT_BIN': str(folder)})
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.split() == ['1', '0', '1', '0'], result.stdout
 
 
 def _principal_snippet(source, variable):

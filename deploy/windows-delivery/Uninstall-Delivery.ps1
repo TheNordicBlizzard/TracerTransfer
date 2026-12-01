@@ -34,6 +34,20 @@ if($service){
     if($LASTEXITCODE -ne 0){throw 'WinSW uninstall failed'}
 }
 if(Get-Service $id -ErrorAction SilentlyContinue){throw 'Service still registered'}
+# Known files only, then the empty folder: an elevated recursive delete could follow a planted junction.
+function RemoveStatusFolder([string]$Path){
+    if(!(Test-Path -LiteralPath $Path)){return}
+    if((Get-Item -LiteralPath $Path -Force).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Status folder link forbidden'}
+    if((Get-Acl -LiteralPath $Path).GetOwner([Security.Principal.SecurityIdentifier]).Value -notin @('S-1-5-18','S-1-5-32-544')){throw 'Status folder has an untrusted owner; inspect it manually'}
+    Get-ChildItem -LiteralPath $Path -Force -File | Where-Object {$_.Name -eq 'status.json' -or $_.Name -like 'status-*.tmp'} | ForEach-Object {[IO.File]::Delete($_.FullName)}
+    [IO.Directory]::Delete($Path)
+}
+# Startup notice (Enable-Notice.ps1): close it and remove its logon entry and public status.
+$noticeExe=Join-Path ([IO.Path]::GetFullPath($BaseDirectory)) 'bin\TracerEntregador.exe'
+Get-CimInstance Win32_Process -Filter "Name='TracerEntregador.exe'" | Where-Object {$_.ExecutablePath -eq $noticeExe -and $_.CommandLine -match '(^|\s)--notice(\s|$)'} | ForEach-Object {Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue}
+Remove-ItemProperty -Path 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'TracerTransferDeliveryNotice' -ErrorAction SilentlyContinue
+$noticeStatus=[IO.Path]::GetFullPath($BaseDirectory).TrimEnd('\')+'-Status'
+RemoveStatusFolder $noticeStatus
 # Remove only our SID; do not restore an old full ACL over later admin changes.
 $acl=Get-Acl -LiteralPath $state.OutputDirectory
 foreach($rule in @($acl.Access)){
