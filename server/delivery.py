@@ -11,6 +11,7 @@ from starlette.background import BackgroundTask
 from server.activation import Model
 from server.auth import fingerprint
 from server.database import utcnow
+from server.version_header import client_version
 
 
 class Lease(Model):
@@ -40,14 +41,14 @@ class Delivery:
                          (device_id,)).fetchone():
             raise HTTPException(401, 'Device revoked')
 
-    def lease(self, device, limit):
+    def lease(self, device, limit, version=None):
         now = utcnow()
         until = (datetime.now(timezone.utc) + timedelta(seconds=self.lease_seconds)).isoformat()
         items = []
         with self.db.connect(write=True) as c:
             self.active(c, device['id'])
             # An authenticated empty poll is contact too, not proof of delivery.
-            c.execute('UPDATE devices SET last_seen=? WHERE id=?', (now, device['id']))
+            c.execute('UPDATE devices SET last_seen=?,version=? WHERE id=?', (now, version, device['id']))
             # A live lease of any casing blocks that operational filename globally.
             rows = c.execute("SELECT * FROM deliveries WHERE status='pending' ORDER BY received_at,id").fetchall()
             for row in rows:
@@ -131,7 +132,7 @@ def register(app, db, storage, auth):
 
     @app.post('/api/delivery/lease')
     def lease(body: Lease, request: Request):
-        return delivery.lease(delivery.device(request), body.limit)
+        return delivery.lease(delivery.device(request), body.limit, client_version(request))
 
     @app.get('/api/delivery/files/{identifier}')
     def download(identifier: str, request: Request):

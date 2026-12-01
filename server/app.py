@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from server.auth import Auth, fingerprint, trusted_client_peer
 from server.database import Database, utcnow
 from server.users import HASHER, validate_account
+from server.version_header import client_version
 
 
 class Model(BaseModel):
@@ -176,7 +177,7 @@ def create_app(data_dir, max_size=20*1024*1024, *, output_dir=None, delivery_mod
 
     def device_list():
         with db.connect() as c:
-            return [dict(r) for r in c.execute('SELECT id,name,role,activation_id,enabled,created_at,last_seen,pending,error FROM devices ORDER BY created_at')]
+            return [dict(r) for r in c.execute('SELECT id,name,role,activation_id,enabled,created_at,last_seen,pending,error,version FROM devices ORDER BY created_at')]
 
     @app.get('/api/devices')
     def devices(request: Request):
@@ -195,8 +196,8 @@ def create_app(data_dir, max_size=20*1024*1024, *, output_dir=None, delivery_mod
     def heartbeat(body: Heartbeat, request: Request):
         device = auth.device(request, activated=delivery_mode == 'queued')
         with db.connect(write=True) as c:
-            c.execute('UPDATE devices SET last_seen=?,pending=?,error=? WHERE id=?',
-                      (utcnow(),body.pending,body.error,device['id']))
+            c.execute('UPDATE devices SET last_seen=?,pending=?,error=?,version=? WHERE id=?',
+                      (utcnow(),body.pending,body.error,client_version(request),device['id']))
         return {'ok':True, **({'support_contact': support_contact} if support_contact else {})}
 
     @app.put('/api/files/{filename}')

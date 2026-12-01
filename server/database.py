@@ -44,7 +44,7 @@ class Database:
             columns = {r[1] for r in c.execute('PRAGMA table_info(devices)')}
             for name, definition in (
                 ('role', "TEXT NOT NULL DEFAULT 'sender'"),
-                ('activation_id', 'TEXT'), ('installation_id', 'TEXT')):
+                ('activation_id', 'TEXT'), ('installation_id', 'TEXT'), ('version', 'TEXT')):
                 if name not in columns:
                     c.execute(f'ALTER TABLE devices ADD COLUMN {name} {definition}')
             c.execute('CREATE UNIQUE INDEX IF NOT EXISTS devices_installation ON devices(installation_id)')
