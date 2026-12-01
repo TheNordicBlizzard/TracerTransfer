@@ -13,8 +13,7 @@ import tempfile
 from common.notice import Probe
 from updates import VERSION
 
-# Only SYSTEM or Administrators: the owner Enable-Notice.ps1 sets. Ordinary users can
-# create folders in ProgramData, and writing into one of theirs would follow their links.
+# Only SYSTEM or Administrators, the owner Enable-Notice.ps1 sets (defence in depth).
 TRUSTED_OWNERS = ('S-1-5-18', 'S-1-5-32-544')
 
 
@@ -45,8 +44,8 @@ def folder_owner(path):
 
 
 def status_path(data_dir):
-    base = Path(data_dir).parent
-    return base.parent / (base.name + '-Status') / 'status.json'
+    # Inside the protected base: only Administrators and the service can create or replace it.
+    return Path(data_dir).parent / 'public' / 'status.json'
 
 
 def _is_link(path):

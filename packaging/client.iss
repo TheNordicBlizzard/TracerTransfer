@@ -83,6 +83,20 @@ begin
     UTF8Encode(Lowercase(ExpandConstant('{localappdata}\TracerTransfer\client')))), 1, 16);
 end;
 
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Data: String;
+begin
+  { Someone running Setup chose the startup option: the client must not override it.
+    Silent updates skip this, so the client applies its one-time default. }
+  if (CurStep = ssPostInstall) and not WizardSilent then
+  begin
+    Data := ExpandConstant('{localappdata}\TracerTransfer\client');
+    if ForceDirectories(Data) then
+      SaveStringToFile(Data + '\startup-default.v1', '1', False);
+  end;
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usUninstall then

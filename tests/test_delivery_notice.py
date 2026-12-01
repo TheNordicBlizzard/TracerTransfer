@@ -20,10 +20,11 @@ def trusted_folder(monkeypatch, request):
         monkeypatch.setattr(module, 'folder_owner', lambda path: 'S-1-5-32-544', raising=False)
 
 
-def test_status_folder_is_a_sibling_of_the_private_base(tmp_path):
+def test_status_folder_is_inside_the_protected_base(tmp_path):
+    """Directly in ProgramData any user could create or swap it; inside the base they cannot."""
     from delivery.public_status import status_path
     base = tmp_path / 'TracerTransfer-Delivery'
-    assert status_path(base / 'data') == tmp_path / 'TracerTransfer-Delivery-Status' / 'status.json'
+    assert status_path(base / 'data') == base / 'public' / 'status.json'
 
 
 def test_publish_never_creates_the_folder(tmp_path):
@@ -35,9 +36,9 @@ def test_publish_never_creates_the_folder(tmp_path):
 def test_publish_writes_only_state_time_and_version(tmp_path):
     from delivery.public_status import publish
     from updates import VERSION
-    (tmp_path / 'base-Status').mkdir()
+    (tmp_path / 'base' / 'public').mkdir(parents=True)
     publish(tmp_path / 'base' / 'data', 'ok')
-    data = json.loads((tmp_path / 'base-Status' / 'status.json').read_text(encoding='utf-8'))
+    data = json.loads((tmp_path / 'base' / 'public' / 'status.json').read_text(encoding='utf-8'))
     assert set(data) == {'state', 'at', 'version'}
     assert data['state'] == 'ok' and data['version'] == VERSION
     assert datetime.fromisoformat(data['at']).tzinfo is not None
@@ -45,7 +46,7 @@ def test_publish_writes_only_state_time_and_version(tmp_path):
 
 def test_publish_swallows_write_errors(tmp_path, monkeypatch):
     import delivery.public_status as module
-    (tmp_path / 'base-Status').mkdir()
+    (tmp_path / 'base' / 'public').mkdir(parents=True)
     def boom(*a, **k):
         raise PermissionError('denied')
     monkeypatch.setattr(module.os, 'replace', boom)
@@ -154,8 +155,8 @@ def test_notice_window_runs_until_closed_and_is_single_per_session(tmp_path, mon
 def test_publish_refuses_a_folder_an_ordinary_user_created(tmp_path, monkeypatch):
     """ProgramData lets users create folders: never write into one they prepared."""
     import delivery.public_status as module
-    folder = tmp_path / 'base-Status'
-    folder.mkdir()
+    folder = tmp_path / 'base' / 'public'
+    folder.mkdir(parents=True)
     monkeypatch.setattr(module, 'folder_owner', lambda path: 'S-1-5-21-1-2-3-1001')
     module.publish(tmp_path / 'base' / 'data', 'ok')
     assert not list(folder.iterdir())
@@ -163,8 +164,8 @@ def test_publish_refuses_a_folder_an_ordinary_user_created(tmp_path, monkeypatch
 
 def test_publish_refuses_when_owner_cannot_be_read(tmp_path, monkeypatch):
     import delivery.public_status as module
-    folder = tmp_path / 'base-Status'
-    folder.mkdir()
+    folder = tmp_path / 'base' / 'public'
+    folder.mkdir(parents=True)
     def boom(path):
         raise OSError('denied')
     monkeypatch.setattr(module, 'folder_owner', boom)
@@ -174,8 +175,8 @@ def test_publish_refuses_when_owner_cannot_be_read(tmp_path, monkeypatch):
 
 def test_publish_never_writes_through_a_planted_temp_file(tmp_path):
     from delivery.public_status import publish
-    folder = tmp_path / 'base-Status'
-    folder.mkdir()
+    folder = tmp_path / 'base' / 'public'
+    folder.mkdir(parents=True)
     victim = tmp_path / 'victim.txt'
     victim.write_text('keep', encoding='utf-8')
     os.link(victim, folder / 'status.tmp')  # A predictable temp name would truncate the victim.
@@ -188,3 +189,30 @@ def test_publish_never_writes_through_a_planted_temp_file(tmp_path):
 def test_folder_owner_reports_the_real_sid(tmp_path):
     from delivery.public_status import folder_owner
     assert folder_owner(tmp_path).startswith('S-1-5-')
+
+
+def test_clock_set_back_after_logon_does_not_hide_a_healthy_service(tmp_path):
+    """NTP may move the clock back right after boot."""
+    from delivery.notice import clock_safe_probe
+    path = tmp_path / 'status.json'
+    wall, ticks = [NOW], [100.0]
+    probe = clock_safe_probe(path, wall=lambda: wall[0], ticks=lambda: ticks[0])
+    wall[0], ticks[0] = NOW - timedelta(hours=1), 130.0
+    path.write_text(json.dumps({'state': 'ok', 'at': (wall[0] - timedelta(seconds=2)).isoformat()}), encoding='utf-8')
+    assert probe() == Probe(connected=True)
+
+
+def test_clock_safe_probe_still_ignores_success_from_before_the_notice(tmp_path):
+    from delivery.notice import clock_safe_probe
+    path = tmp_path / 'status.json'
+    path.write_text(entry(age=10), encoding='utf-8')
+    probe = clock_safe_probe(path, wall=lambda: NOW, ticks=lambda: 100.0)
+    assert probe() == Probe(connected=False)
+
+
+@pytest.mark.parametrize('script', ['Enable-Notice.ps1', 'Uninstall-Delivery.ps1'])
+def test_scripts_use_the_status_folder_the_service_writes(script):
+    from pathlib import Path
+    text = (Path(__file__).resolve().parents[1] / 'deploy/windows-delivery' / script).read_text(encoding='utf-8')
+    assert "\\public'" in text or '\\public"' in text
+    assert '"$b-Status"' not in text and "+'-Status'" not in text

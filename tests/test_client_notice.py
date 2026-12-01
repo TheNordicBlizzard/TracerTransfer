@@ -129,3 +129,21 @@ def test_notice_failure_does_not_break_client(tmp_path, monkeypatch):
         raise RuntimeError('no display')
     monkeypatch.setattr(common.notice_window, 'show_notice', boom)
     entry.open_notice(object(), FakeAgent(tmp_path), str(tmp_path))
+
+
+def test_explicit_choice_before_the_default_is_kept(tmp_path, registry):
+    """E.g. the default failed once and the user then turned startup off."""
+    from client.config_ui import ensure_default_startup
+    service = Service(tmp_path)
+    service.startup(False)
+    assert ensure_default_startup(service) is False
+    assert registry == [False]
+
+
+def test_interactive_install_records_the_choice_and_silent_update_does_not():
+    from pathlib import Path
+    recipe = (Path(__file__).resolve().parents[1] / 'packaging/client.iss').read_text(encoding='utf-8')
+    code = recipe.split('[Code]', 1)[1]
+    assert 'procedure CurStepChanged(CurStep: TSetupStep);' in code
+    assert 'if (CurStep = ssPostInstall) and not WizardSilent then' in code
+    assert "startup-default.v1" in code

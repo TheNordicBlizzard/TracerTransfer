@@ -13,7 +13,8 @@ RealPath $BaseDirectory
 $wrapper="$BaseDirectory\$id.exe"
 if((Get-FileHash $wrapper -Algorithm SHA256).Hash -ne '923111C7142B3DC783A3C722B19B8A21BCB78222D7A136AC33F0CA8A29F4CB66'){throw 'WinSW pinned hash mismatch'}
 $b=[IO.Path]::GetFullPath($BaseDirectory).TrimEnd('\')
-$status="$b-Status"
+# Inside the protected base: ordinary users cannot create, swap or link this folder.
+$status="$b\public"
 $bin="$b\bin"
 $exe="$bin\TracerEntregador.exe"
 # conhost --headless: the executable is a console program and must not flash a window.
@@ -27,7 +28,7 @@ RealPath $status
 if(!(Test-Path -LiteralPath $exe -PathType Leaf)){throw 'Installed delivery executable missing'}
 $trusted=@('S-1-5-18','S-1-5-32-544')
 if(Test-Path -LiteralPath $status){
-    # Ordinary users can create folders in ProgramData: never adopt one they prepared.
+    # Never adopt a folder that was not created by an administrator.
     if((Get-Acl -LiteralPath $status).GetOwner([Security.Principal.SecurityIdentifier]).Value -notin $trusted){throw 'Existing status folder has an untrusted owner; inspect it manually'}
 }
 if($ValidateOnly){Write-Output 'PASS: notice setup validated without changes';exit 0}

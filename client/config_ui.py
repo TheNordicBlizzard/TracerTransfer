@@ -59,6 +59,8 @@ class ConfigurationService:
         config = read_config(self.data_dir)
         set_startup(self.data_dir, enabled)
         save_config(self.data_dir, replace(config, startup_enabled=enabled))
+        # Any explicit choice settles it: the one-time default never overrides it later.
+        (Path(self.data_dir) / 'startup-default.v1').write_text('1', encoding='ascii')
 
     def folder(self, folder):
         baseline = baseline_folder(folder)
@@ -75,7 +77,6 @@ def ensure_default_startup(service):
         if marker.exists():
             return False
         service.startup(True)
-        marker.write_text('1', encoding='ascii')
         return True
     except Exception:
         return False  # Retried on the next start; transfers must still run.

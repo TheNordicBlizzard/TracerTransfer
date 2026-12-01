@@ -8,7 +8,8 @@
 - Regra e janela do aviso de inicialização, compartilhadas por cliente e entregador (`common/`).
 - Cliente: aviso ao iniciar com o Windows; na versão instalada, o início no login é ativado uma única vez e a opção vem marcada no instalador.
 - Entregador: modo `--notice` mostra o aviso lendo um status público sem segredos, que o serviço grava apenas se a pasta existir. O aviso devolve o foco do teclado à janela que estava em uso.
-- Entregador: `Enable-Notice.ps1` (configuração única, com `-Remove`); a atualização e a desinstalação fecham os avisos abertos antes de mexer no executável. O status público só é gravado em pasta pertencente a SYSTEM ou Administradores.
+- Entregador: `Enable-Notice.ps1` (configuração única, com `-Remove`); a atualização e a desinstalação fecham os avisos abertos antes de mexer no executável. O status público fica em `<base>\public`, dentro da base protegida, e só é gravado se a pasta pertencer a SYSTEM ou Administradores.
+- O aviso do Entregador acompanha ajustes do relógio do Windows. No cliente, uma escolha sobre o início automático feita por uma pessoa (no programa ou no instalador aberto manualmente) não é alterada depois.
 
 ## [0.1.6] - 2026-11-17 — Autoatualização do Entregador em Windows não inglês
 

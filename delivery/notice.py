@@ -1,7 +1,8 @@
 """`--notice`: runs in the logged-on user's session and only reads the public status."""
 import ctypes
 from ctypes import wintypes
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+import time
 
 from common.notice_window import keep_foreground, show_notice
 from delivery.public_status import delivery_probe, status_path
@@ -37,18 +38,28 @@ def _uptime():
     return _kernel().GetTickCount64() / 1000
 
 
+def clock_safe_probe(path, *, wall=lambda: datetime.now(timezone.utc), ticks=time.monotonic):
+    """The notice start follows clock corrections: it is always `elapsed` before now."""
+    first = ticks()
+
+    def probe():
+        now = wall()
+        return delivery_probe(path, now - timedelta(seconds=ticks() - first), now)
+
+    return probe
+
+
 def run_notice(data_dir):
     handle = _claim_session()
     if handle is None:
         return 0
     try:
         import tkinter as tk
-        path, started = status_path(data_dir), datetime.now(timezone.utc)
+        probe = clock_safe_probe(status_path(data_dir))
         with keep_foreground():  # Covers the hidden root as well as the notice.
             root = tk.Tk()
             root.withdraw()
-            show_notice(root, lambda: delivery_probe(path, started, datetime.now(timezone.utc)),
-                        audience='lab', on_close=root.quit, uptime_fn=_uptime)
+            show_notice(root, probe, audience='lab', on_close=root.quit, uptime_fn=_uptime)
             root.update()
         root.mainloop()
         root.destroy()

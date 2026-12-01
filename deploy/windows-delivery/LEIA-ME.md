@@ -42,7 +42,7 @@ O serviço não consegue abrir janelas. Para mostrar o aviso no canto da tela qu
 .\deploy\windows-delivery\Enable-Notice.ps1
 ```
 
-O script cria `<base>-Status` (só leitura para usuários, com estado, horário e versão, sem segredos), dá a Usuários leitura e execução **somente** em `<base>\bin` e registra o aviso no início do Windows (`HKLM\...\Run`, via `conhost.exe --headless` para não abrir janela de console). Dados, journal e identidade continuam privados.
+O script cria `<base>\public` (só leitura para usuários, com estado, horário e versão, sem segredos), dá a Usuários leitura e execução **somente** em `<base>\bin` e registra o aviso no início do Windows (`HKLM\...\Run`, via `conhost.exe --headless` para não abrir janela de console). Dados, journal e identidade continuam privados.
 
 O aviso diz "Conectado" e some sozinho; se não houver confirmação, orienta a chamar a T.I. e fica na tela até ser fechado. Nos primeiros 4 minutos depois de ligar o computador ele não acusa falha, porque o serviço tem início atrasado. A atualização fecha o aviso antes de trocar o executável.
 

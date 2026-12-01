@@ -46,7 +46,7 @@ function RemoveStatusFolder([string]$Path){
 $noticeExe=Join-Path ([IO.Path]::GetFullPath($BaseDirectory)) 'bin\TracerEntregador.exe'
 Get-CimInstance Win32_Process -Filter "Name='TracerEntregador.exe'" | Where-Object {$_.ExecutablePath -eq $noticeExe -and $_.CommandLine -match '(^|\s)--notice(\s|$)'} | ForEach-Object {Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue}
 Remove-ItemProperty -Path 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'TracerTransferDeliveryNotice' -ErrorAction SilentlyContinue
-$noticeStatus=[IO.Path]::GetFullPath($BaseDirectory).TrimEnd('\')+'-Status'
+$noticeStatus=[IO.Path]::GetFullPath($BaseDirectory).TrimEnd('\')+'\public'
 RemoveStatusFolder $noticeStatus
 # Remove only our SID; do not restore an old full ACL over later admin changes.
 $acl=Get-Acl -LiteralPath $state.OutputDirectory
