@@ -293,3 +293,12 @@ def test_build_evidence_rejects_malformed_sign_thumbprint(tmp_path, monkeypatch)
         evidence.finish(executable)
     assert not executable.with_suffix('.build.json').exists()
 
+
+
+def test_delivery_package_ships_every_script_and_file_of_its_folder():
+    """A new script (e.g. Enable-Notice.ps1) must not be forgotten by the allowlist."""
+    folder = build.ROOT / 'deploy' / 'windows-delivery'
+    shipped = set(build.DELIVERY_FILES)
+    present = {p.name for p in folder.iterdir() if p.is_file()}
+    # The pinned WinSW wrapper is supplied separately by the packaging step.
+    assert present - {'WinSW.NET4.exe'} == shipped

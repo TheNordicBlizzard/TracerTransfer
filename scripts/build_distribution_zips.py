@@ -15,7 +15,7 @@ WINSW_VERSION = '2.12.0'
 # porque e o identificador do protocolo de atualizacao dos clientes instalados.
 CHANNELS = {'pilot-unsigned': 'NotSigned', 'pilot-internal-signed': 'Valid'}
 DELIVERY_FILES = ('TracerTransferDelivery.xml', 'Install-Delivery.ps1', 'Update-Delivery.ps1',
-                  'Enable-AutoUpdate.ps1', 'Uninstall-Delivery.ps1', 'WinSW-LICENSE.txt', 'LEIA-ME.md')
+                  'Enable-AutoUpdate.ps1', 'Enable-Notice.ps1', 'Uninstall-Delivery.ps1', 'WinSW-LICENSE.txt', 'LEIA-ME.md')
 
 
 def calc_sha256(path):
