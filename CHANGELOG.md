@@ -5,6 +5,7 @@
 ### Adicionado
 - Servidor: `TRACER_SUPPORT_CONTACT` opcional, enviado ao cliente na resposta do heartbeat.
 - Cliente: guarda o contato de suporte para mostrá-lo mesmo sem conexão.
+- Regra e janela do aviso de inicialização, compartilhadas por cliente e entregador (`common/`).
 
 ## [0.1.6] - 2026-11-17 — Autoatualização do Entregador em Windows não inglês
 
