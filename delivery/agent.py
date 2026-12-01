@@ -23,6 +23,7 @@ import uuid
 
 import httpx
 from delivery.public_status import publish
+from updates import VERSION
 from delivery.state import State, atomic_json, protect_token, unprotect_token
 from configuration import get_default_server_url
 
@@ -115,6 +116,7 @@ class DeliveryAgent:
             raise ValueError('Delivery identity required')
         self.client = http_client(identity['server_url'], identity.get('ca_file'), transport)
         self.client.headers['Authorization'] = 'Bearer ' + unprotect_token(identity['protected_token'])
+        self.client.headers['X-Tracer-Version'] = VERSION
         self.state = state if state is not None else State(self.data_dir)
         self.max_size = max_size
         self.lock = threading.RLock()
@@ -306,7 +308,6 @@ class DeliveryAgent:
                 self.ack(row)
         # Lease polling is the delivery heartbeat. /api/heartbeat is sender-only
         # in some backends, so never call it or upload/admin routes from this role.
-        from updates import VERSION
         atomic_json(self.data_dir / 'status.json', {'status': 'poll_ok', 'at': datetime.now(timezone.utc).isoformat(),
                     'pid': os.getpid(), 'version': VERSION, 'pending_ack': len(self.state.pending())})
         publish(self.data_dir, 'ok')

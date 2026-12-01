@@ -9,6 +9,7 @@ import time
 import httpx
 from urllib.parse import quote
 from client.support import save_contact
+from updates import VERSION
 from client.auth import http_client
 from client.state import read_config, unprotect_token, file_signature, COMPANY_SERVER, authorized_sender_profile
 from client.status import Status
@@ -248,7 +249,8 @@ class Agent:
             token = unprotect_token(config.protected_token)
             # Own HTTP connection, no queue lock: uploads cannot starve heartbeat.
             with http_client(config.server_url, config.ca_file, self.transport) as client:
-                r = client.post('/api/heartbeat', headers={'Authorization': f'Bearer {token}'},
+                r = client.post('/api/heartbeat',
+                    headers={'Authorization': f'Bearer {token}', 'X-Tracer-Version': VERSION},
                     json={'pending': self.status.pending, 'error': self.status.error})
                 r.raise_for_status()
             self.status.last_heartbeat = self.clock()
