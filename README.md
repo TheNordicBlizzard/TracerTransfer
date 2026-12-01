@@ -250,6 +250,13 @@ Para desinstalar o serviço de entrega:
 
 ---
 
+## Aviso na inicialização
+
+Ao entrar no Windows, um aviso no canto da tela mostra que o TracerTransfer está rodando e se há conexão. Com conexão confirmada, ele some em 8 segundos. Sem confirmação em 60 segundos, informa quem procurar e fica na tela até ser fechado. Não toca som nem tira o foco do que está sendo digitado, e só cobre a inicialização.
+
+- **Cliente:** aparece quando o programa inicia na bandeja. Na versão instalada, o início com o Windows é ativado uma única vez; quem desativar depois não é reativado. O nome de quem procurar vem do servidor (`TRACER_SUPPORT_CONTACT`, ver `deploy/linux/README.md`).
+- **Entregador:** precisa de uma configuração única como administrador (`deploy/windows-delivery/Enable-Notice.ps1`, ver o `LEIA-ME.md` da pasta). Nos primeiros 4 minutos após ligar o computador não acusa falha, porque o serviço tem início atrasado.
+
 ## Atualizações Automáticas (Auto-Update)
 
 O TracerTransfer conta com um pipeline de atualização criptograficamente seguro:
