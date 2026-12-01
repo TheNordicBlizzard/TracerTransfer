@@ -4,6 +4,7 @@ import json
 import pytest
 
 from common.notice import Probe
+from tests.test_client import tk_root  # noqa: F401  (one Tk interpreter per test process)
 from tests.test_delivery_agent import FakeBackend, environment, make_agent  # noqa: F401
 
 NOW = datetime(2026, 12, 1, 12, 0, 0, tzinfo=timezone.utc)
@@ -122,9 +123,11 @@ def test_notice_mode_touches_nothing_private(tmp_path, monkeypatch):
     assert seen == [str(data)] and not data.exists()
 
 
-def test_notice_window_runs_until_closed_and_is_single_per_session(tmp_path, monkeypatch):
+def test_notice_window_runs_until_closed_and_is_single_per_session(tmp_path, monkeypatch, tk_root):
+    import tkinter
     import delivery.notice as module
     shown = []
+    monkeypatch.setattr(tkinter, 'Tk', lambda: tkinter.Toplevel(tk_root))
     def fake_show(root, probe_fn, *, audience, on_close, uptime_fn, **k):
         shown.append((audience, probe_fn(), uptime_fn() > 0))
         root.after(50, on_close)
