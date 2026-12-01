@@ -22,6 +22,7 @@ from urllib.parse import urlsplit
 import uuid
 
 import httpx
+from delivery.public_status import publish
 from delivery.state import State, atomic_json, protect_token, unprotect_token
 from configuration import get_default_server_url
 
@@ -308,4 +309,5 @@ class DeliveryAgent:
         from updates import VERSION
         atomic_json(self.data_dir / 'status.json', {'status': 'poll_ok', 'at': datetime.now(timezone.utc).isoformat(),
                     'pid': os.getpid(), 'version': VERSION, 'pending_ack': len(self.state.pending())})
+        publish(self.data_dir, 'ok')
         return len(items)

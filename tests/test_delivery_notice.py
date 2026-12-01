@@ -1,0 +1,139 @@
+from datetime import datetime, timedelta, timezone
+import json
+
+import pytest
+
+from common.notice import Probe
+from tests.test_delivery_agent import FakeBackend, environment, make_agent  # noqa: F401
+
+NOW = datetime(2026, 12, 1, 12, 0, 0, tzinfo=timezone.utc)
+STARTED = NOW - timedelta(minutes=5)
+
+
+def test_status_folder_is_a_sibling_of_the_private_base(tmp_path):
+    from delivery.public_status import status_path
+    base = tmp_path / 'TracerTransfer-Delivery'
+    assert status_path(base / 'data') == tmp_path / 'TracerTransfer-Delivery-Status' / 'status.json'
+
+
+def test_publish_never_creates_the_folder(tmp_path):
+    from delivery.public_status import publish
+    publish(tmp_path / 'base' / 'data', 'ok')
+    assert not list(tmp_path.iterdir())
+
+
+def test_publish_writes_only_state_time_and_version(tmp_path):
+    from delivery.public_status import publish
+    from updates import VERSION
+    (tmp_path / 'base-Status').mkdir()
+    publish(tmp_path / 'base' / 'data', 'ok')
+    data = json.loads((tmp_path / 'base-Status' / 'status.json').read_text(encoding='utf-8'))
+    assert set(data) == {'state', 'at', 'version'}
+    assert data['state'] == 'ok' and data['version'] == VERSION
+    assert datetime.fromisoformat(data['at']).tzinfo is not None
+
+
+def test_publish_swallows_write_errors(tmp_path, monkeypatch):
+    import delivery.public_status as module
+    (tmp_path / 'base-Status').mkdir()
+    def boom(*a, **k):
+        raise PermissionError('denied')
+    monkeypatch.setattr(module, 'atomic_json', boom)
+    module.publish(tmp_path / 'base' / 'data', 'ok')
+
+
+def entry(state='ok', age=0):
+    return json.dumps({'state': state, 'at': (NOW - timedelta(seconds=age)).isoformat(), 'version': 'x'})
+
+
+@pytest.mark.parametrize('content', [
+    None, '{', '[]', '{"state":"ok"}', '{"state":"ok","at":"ontem"}',
+    '{"state":"ok","at":"2026-12-01T12:00:00"}', entry('error'), entry(age=61),
+    entry(age=-60), entry(age=301)])
+def test_probe_does_not_claim_connection(tmp_path, content):
+    from delivery.public_status import delivery_probe
+    path = tmp_path / 'status.json'
+    if content is not None:
+        path.write_text(content, encoding='utf-8')
+    assert delivery_probe(path, STARTED, NOW) == Probe(connected=False)
+
+
+def test_probe_ignores_success_from_before_the_notice(tmp_path):
+    from delivery.public_status import delivery_probe
+    path = tmp_path / 'status.json'
+    path.write_text(entry(age=10), encoding='utf-8')
+    assert delivery_probe(path, NOW - timedelta(seconds=5), NOW) == Probe(connected=False)
+    assert delivery_probe(path, STARTED, NOW) == Probe(connected=True)
+
+
+def public_state(data):
+    from delivery.public_status import status_path
+    return json.loads(status_path(data).read_text(encoding='utf-8'))['state']
+
+
+def test_successful_cycle_publishes_ok(environment):
+    from delivery.public_status import status_path
+    data, output = environment
+    status_path(data).parent.mkdir()
+    agent = make_agent(environment, FakeBackend())
+    try:
+        agent.run_once()
+        assert public_state(data) == 'ok'
+    finally:
+        agent.close()
+
+
+def test_delivery_works_without_the_public_folder(environment):
+    from delivery.public_status import status_path
+    data, output = environment
+    backend = FakeBackend()
+    agent = make_agent(environment, backend)
+    try:
+        assert agent.run_once() == 1
+        assert (output / 'job.oma').read_bytes() == backend.body
+        assert not status_path(data).parent.exists()
+    finally:
+        agent.close()
+
+
+def test_failed_cycle_publishes_error(tmp_path):
+    from delivery.__main__ import main
+    from delivery.public_status import status_path
+    data, output = tmp_path / 'base' / 'data', tmp_path / 'output'
+    data.mkdir(parents=True)
+    output.mkdir()
+    status_path(data).parent.mkdir()
+    # No identity: the first cycle fails before any network access.
+    assert main(['--data-dir', str(data), '--output-dir', str(output), '--once']) == 1
+    assert public_state(data) == 'error'
+
+
+def test_notice_mode_touches_nothing_private(tmp_path, monkeypatch):
+    import delivery.__main__ as module
+    import delivery.agent
+    import delivery.notice
+    for target, name in [(module, 'State'), (module, 'DeliveryAgent'), (module, 'real_directory'),
+                         (delivery.agent, 'http_client')]:
+        monkeypatch.setattr(target, name, lambda *a, **k: pytest.fail('private access from notice mode'))
+    seen = []
+    monkeypatch.setattr(delivery.notice, 'run_notice', lambda data_dir: seen.append(data_dir) or 0)
+    data = tmp_path / 'absent' / 'data'
+    assert module.main(['--notice', '--data-dir', str(data)]) == 0
+    assert seen == [str(data)] and not data.exists()
+
+
+def test_notice_window_runs_until_closed_and_is_single_per_session(tmp_path, monkeypatch):
+    import delivery.notice as module
+    shown = []
+    def fake_show(root, probe_fn, *, audience, on_close, uptime_fn, **k):
+        shown.append((audience, probe_fn(), uptime_fn() > 0))
+        root.after(50, on_close)
+    monkeypatch.setattr(module, 'show_notice', fake_show)
+    assert module.run_notice(tmp_path / 'base' / 'data') == 0
+    assert shown == [('lab', Probe(connected=False), True)]
+    held = module._claim_session()
+    try:
+        assert module.run_notice(tmp_path / 'base' / 'data') == 0
+        assert len(shown) == 1
+    finally:
+        module._release(held)

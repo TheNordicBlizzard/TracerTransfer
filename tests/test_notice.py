@@ -96,3 +96,27 @@ def test_window_treats_broken_probe_as_disconnected_and_closes_by_button(tk_root
         assert closed == [True]
     finally:
         notice.close()
+
+
+class FakeUser32:
+    def __init__(self, foreground, owners):
+        self.foreground, self.owners, self.restored = foreground, owners, []
+
+    def GetForegroundWindow(self):
+        return self.foreground
+
+    def owner(self, handle):
+        return self.owners.get(handle, 0)
+
+    def SetForegroundWindow(self, handle):
+        self.restored.append(handle)
+
+
+@pytest.mark.parametrize('after,restored', [(222, [111]), (111, []), (333, [])])
+def test_foreground_is_returned_only_when_this_process_took_it(after, restored):
+    import os
+    from common.notice_window import keep_foreground
+    fake = FakeUser32(111, {222: os.getpid(), 333: os.getpid() + 1})
+    with keep_foreground(fake, fake.owner):
+        fake.foreground = after
+    assert fake.restored == restored

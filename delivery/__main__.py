@@ -9,6 +9,7 @@ import subprocess
 import threading
 
 from delivery.agent import DeliveryAgent, activate, real_directory
+from delivery.public_status import publish
 from delivery.state import State, atomic_json
 from configuration import get_default_output_dir
 
@@ -43,8 +44,12 @@ def main(argv=None):
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--update', action='store_true', help='Internal SYSTEM task: detach protected self-copy')
     mode.add_argument('--apply-update', type=Path, metavar='REQUEST_DIR', help='Internal detached SYSTEM applier')
+    mode.add_argument('--notice', action='store_true', help='Show the startup notice in the logged-on user session')
     parser.add_argument('--base-directory', type=Path)
     args = parser.parse_args(argv)
+    if args.notice:  # Before any private path: ordinary users cannot read the data directory.
+        from delivery.notice import run_notice
+        return run_notice(args.data_dir)
     if args.update or args.apply_update:
         if args.base_directory is None:
             parser.error('update modes require base-directory')
@@ -91,6 +96,7 @@ def main(argv=None):
                 # Do not stringify network exceptions (may contain headers/bodies).
                 atomic_json(directory / 'status.json', {'status': 'error', 'error': 'delivery_cycle_failed',
                             'at': datetime.now(timezone.utc).isoformat()})
+                publish(directory, 'error')
                 if args.once:
                     return 1
             if args.once:

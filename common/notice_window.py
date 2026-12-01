@@ -1,4 +1,5 @@
 """Corner window for the startup notice; never takes keyboard focus."""
+from contextlib import contextmanager
 import os
 import time
 import tkinter as tk
@@ -9,6 +10,36 @@ BACKGROUND, TEXT, MUTED = '#101416', '#edf2f1', '#a5b5b0'
 TONES = {'connected': '#58d6aa', 'connecting': '#a5b5b0', 'paused': '#f2cc8f',
          'inactive': '#f2cc8f', 'failed': '#e5737a'}
 WIDTH, MARGIN = 360, 16
+
+
+def _window_pid(handle):
+    import ctypes
+    from ctypes import wintypes
+    pid = wintypes.DWORD()
+    ctypes.windll.user32.GetWindowThreadProcessId(handle, ctypes.byref(pid))
+    return pid.value
+
+
+@contextmanager
+def keep_foreground(user32=None, owner=_window_pid):
+    """Give the keyboard back if creating windows brought this process forward.
+
+    Windows activates the first window a new process creates, even a hidden Tk one,
+    so window styles alone cannot prevent it.
+    """
+    if user32 is None:
+        if os.name != 'nt':
+            yield
+            return
+        import ctypes
+        user32 = ctypes.windll.user32
+    previous = user32.GetForegroundWindow()
+    try:
+        yield
+    finally:
+        current = user32.GetForegroundWindow()
+        if previous and current != previous and owner(current) == os.getpid():
+            user32.SetForegroundWindow(previous)
 
 
 def _work_area(window):
@@ -124,5 +155,6 @@ class Notice:
 
 def show_notice(root, probe_fn, *, audience, contact_fn=lambda: '', on_close=None,
                 clock=time.monotonic, uptime_fn=None):
-    return Notice(root, probe_fn, audience=audience, contact_fn=contact_fn, on_close=on_close,
-                  clock=clock, uptime_fn=uptime_fn)
+    with keep_foreground():
+        return Notice(root, probe_fn, audience=audience, contact_fn=contact_fn, on_close=on_close,
+                      clock=clock, uptime_fn=uptime_fn)

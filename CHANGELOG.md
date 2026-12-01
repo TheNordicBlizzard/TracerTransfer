@@ -7,6 +7,7 @@
 - Cliente: guarda o contato de suporte para mostrá-lo mesmo sem conexão.
 - Regra e janela do aviso de inicialização, compartilhadas por cliente e entregador (`common/`).
 - Cliente: aviso ao iniciar com o Windows; na versão instalada, o início no login é ativado uma única vez e a opção vem marcada no instalador.
+- Entregador: modo `--notice` mostra o aviso lendo um status público sem segredos, que o serviço grava apenas se a pasta existir. O aviso devolve o foco do teclado à janela que estava em uso.
 
 ## [0.1.6] - 2026-11-17 — Autoatualização do Entregador em Windows não inglês
 

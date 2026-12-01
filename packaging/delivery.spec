@@ -6,7 +6,7 @@ BuildEvidence = runpy.run_path(str(root / 'packaging/build_metadata.py'))['Build
 evidence = BuildEvidence(root, 'delivery')
 analysis = Analysis([str(root / 'launch_delivery.py')], pathex=[str(root)],
                     binaries=[], datas=[(str(root / 'deploy/windows-delivery/Update-Delivery.ps1'), 'deploy/windows-delivery')], hiddenimports=[], hookspath=[],
-                    runtime_hooks=[], excludes=['tkinter', 'fastapi', 'uvicorn', 'client', 'server'],
+                    runtime_hooks=[], excludes=['fastapi', 'uvicorn', 'client', 'server'],
                     noarchive=False)
 pyz = PYZ(analysis.pure)
 exe = EXE(pyz, analysis.scripts, analysis.binaries, analysis.datas, [],
