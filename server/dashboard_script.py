@@ -202,7 +202,7 @@ function renderCodes(){
  codesSnapshot=snapshot;
  table('activations',['Nome / ID','Tipo','Validade','Situação','Ação'],codes.map(a=>{
   const identity=element('div',a.name);identity.append(element('br'),element('small',a.id));
-  const action=!a.device_id&&!a.revoked?button('Revogar',async()=>{
+  const action=codeState(a)==='Disponível'?button('Revogar',async()=>{
    await api('/api/activations/'+encodeURIComponent(a.id),'DELETE');
    $('message').textContent='Código revogado.';
    await refresh();

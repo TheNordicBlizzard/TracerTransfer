@@ -115,6 +115,8 @@ const shown=id=>!nodes[id].hidden;
  nodes.showarchived.checked=true;nodes.showarchived.onchange();
  assert.match(text(nodes.devices),/Loja Antiga/);
  for(const part of ['Usado','Revogado','Expirado','Disponível'])assert.ok(text(nodes.activations).includes(part),part);
+ // Only a code that can still be used offers revocation.
+ assert.equal(buttons('activations','Revogar').length,1);
  nodes.showarchived.checked=false;nodes.showarchived.onchange();
  const deletes=()=>requests.filter(r=>r.method==='DELETE').map(r=>r.path);
  await buttons('devices','Revogar')[0].onclick();

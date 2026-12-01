@@ -178,10 +178,13 @@ Caso deseje executar o servidor em máquina Windows:
 ### Acesso Administrativo e Painel Web
 1. Abra o navegador e acesse a URL interna ou externa configurada (ex: via túnel SSH `http://localhost:18765` ou `https://tracer.exemplo.com.br`).
 2. Faça login com o usuário administrador criado.
-3. No painel você pode:
-   - Ver o status em tempo real de todas as lojas e do receptor do laboratório.
-   - Gerar códigos de ativação para novos computadores de traçador.
-   - Visualizar a fila de entregas, arquivos pendentes, concluídos ou em conflito.
+3. O painel tem três abas:
+   - **Transferências** (inicial, administrador): busca por nome do arquivo, filtros por loja e status (na fila, em entrega, entregue, conflito, incerto) e detalhe por linha. Vale para os últimos 1.000 recibos.
+   - **Dispositivos:** situação, último contato e versão de cada programa, códigos aguardando uso e revogação em dois cliques. Revogados e códigos usados, revogados ou vencidos ficam ocultos até marcar "Mostrar arquivados"; nada é apagado.
+   - **Sistema:** saúde do servidor, usuários e, se houver, o histórico de recebimentos diretos. Um ▲ na aba indica verificação de manutenção com falha.
+4. **+ Ativar dispositivo** gera o código para uma loja ou para o laboratório; ele aparece uma única vez.
+
+A versão aparece a partir da 0.1.7. Atualize o servidor primeiro, com backup: o banco ganha uma coluna nova.
 
 ---
 
