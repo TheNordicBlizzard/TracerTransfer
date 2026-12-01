@@ -8,6 +8,7 @@ import threading
 import time
 import httpx
 from urllib.parse import quote
+from client.support import save_contact
 from client.auth import http_client
 from client.state import read_config, unprotect_token, file_signature, COMPANY_SERVER, authorized_sender_profile
 from client.status import Status
@@ -251,6 +252,10 @@ class Agent:
                     json={'pending': self.status.pending, 'error': self.status.error})
                 r.raise_for_status()
             self.status.last_heartbeat = self.clock()
+            try:
+                save_contact(self.data_dir, r.json().get('support_contact'))
+            except Exception:
+                pass  # Optional text; it never turns a good heartbeat into an error.
         except Exception as exc:
             self.status.error = self._safe_error(exc, 'conexão com o servidor')
 
