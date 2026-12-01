@@ -12,6 +12,7 @@
 - O aviso do Entregador acompanha ajustes do relógio do Windows. No cliente, uma escolha sobre o início automático feita por uma pessoa (no programa ou no instalador aberto manualmente) não é alterada depois. A tela mostra o estado real do início automático, inclusive quando foi o instalador que o ativou.
 - Servidor: guarda a versão informada pelo cabeçalho `X-Tracer-Version` e a devolve na lista de dispositivos.
 - Cliente e entregador informam a própria versão ao servidor.
+- Painel: regras de status, filtros, contagens e arquivados em funções testadas separadamente.
 
 ## [0.1.6] - 2026-11-17 — Autoatualização do Entregador em Windows não inglês
 
