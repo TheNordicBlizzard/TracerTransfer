@@ -1,6 +1,6 @@
 # Changelog
 
-## [Não lançado]
+## [0.1.9] - 2026-12-16 — Aviso ao abrir o cliente duas vezes
 
 ### Corrigido
 - **Abrir o cliente duas vezes:** em vez da janela de erro "Unhandled exception", aparece um aviso de que o programa já está aberto. Vale também quando a cópia aberta roda como administrador ("Acesso negado"). No início automático com o Windows, a segunda cópia fecha sem aviso.
