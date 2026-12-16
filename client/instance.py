@@ -6,6 +6,13 @@ import os
 from pathlib import Path
 
 
+ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS = 5, 183
+
+
+class AlreadyRunning(RuntimeError):
+    """Another copy owns this data directory."""
+
+
 class SingleInstance:
     def __init__(self, data_dir):
         self.handle = None
@@ -22,10 +29,13 @@ class SingleInstance:
         self.handle = self.kernel.CreateMutexW(None, False, name)
         error = ctypes.get_last_error()
         if not self.handle:
+            if error == ERROR_ACCESS_DENIED:
+                # The mutex exists but belongs to a copy with other privileges (run as administrator).
+                raise AlreadyRunning('TracerTransfer já está em execução com outras permissões.')
             raise ctypes.WinError(error)
-        if error == 183:
+        if error == ERROR_ALREADY_EXISTS:
             self.close()
-            raise RuntimeError('TracerTransfer já está em execução para esta pasta de dados.')
+            raise AlreadyRunning('TracerTransfer já está em execução para esta pasta de dados.')
 
     def close(self):
         if self.handle:

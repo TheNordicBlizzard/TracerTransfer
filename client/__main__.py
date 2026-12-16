@@ -1,8 +1,9 @@
 """python -m client [--data-dir PATH] [--headless] [--once]."""
 import argparse
 import signal
+import sys
 from client.agent import Agent
-from client.instance import SingleInstance
+from client.instance import AlreadyRunning, SingleInstance
 from client.state import default_data_dir
 
 
@@ -17,6 +18,18 @@ def open_notice(root, agent, data_dir):
         pass  # The notice is optional; the client keeps working without it.
 
 
+ALREADY_OPEN = ('O TracerTransfer já está aberto neste computador.\n\n'
+                'Procure o ícone dele perto do relógio do Windows (clique na setinha ^ se não aparecer).\n\n'
+                'Se não encontrar o ícone, reinicie o computador.')
+
+
+def warn_already_open():
+    import ctypes
+    MB_ICONINFORMATION, MB_SETFOREGROUND, MB_TOPMOST = 0x40, 0x10000, 0x40000
+    ctypes.windll.user32.MessageBoxW(None, ALREADY_OPEN, 'TracerTransfer',
+                                     MB_ICONINFORMATION | MB_SETFOREGROUND | MB_TOPMOST)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description='TracerTransfer Windows client')
     parser.add_argument('--data-dir', default=str(default_data_dir()))
@@ -28,7 +41,16 @@ def main(argv=None):
     if args.apply_update:
         from updates.windows import client_update_main
         return client_update_main(args.apply_update)
-    with SingleInstance(args.data_dir):
+    try:
+        instance = SingleInstance(args.data_dir)
+    except AlreadyRunning as exc:
+        if args.headless or args.once:
+            if sys.stderr is not None:
+                print(exc, file=sys.stderr)
+        elif not args.background:  # Windows login must not interrupt the operator.
+            warn_already_open()
+        return 1
+    with instance:
         agent = Agent(args.data_dir)
         from updates.runtime import installed_client
         agent.auto_update = installed_client(args.data_dir, once=args.once)
