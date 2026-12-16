@@ -128,7 +128,8 @@ class Storage:
             # SQLite contention and integrity rehashes must not block the loop.
             # A cancelled request must not delete staging while its worker uses it.
             publication = asyncio.create_task(asyncio.to_thread(
-                self._publish, temp, device['id'], name, expected, size))
+                self._publish, temp, device['id'], name, expected, size,
+                request.headers.get('x-tracer-replace') == '1'))
             try:
                 return await asyncio.shield(publication)
             except asyncio.CancelledError:
@@ -191,9 +192,9 @@ class Storage:
                 return entry
         return candidate
 
-    def _publish(self, temp, device_id, name, expected, size):
+    def _publish(self, temp, device_id, name, expected, size, replace=False):
         if self.delivery_mode == 'queued':
-            return self._enqueue(temp, device_id, name, expected, size)
+            return self._enqueue(temp, device_id, name, expected, size, replace)
         # Serialize publication/compensation even if SQLite itself auto-rolls back
         # on an I/O error. The normal rollback remains inside BEGIN IMMEDIATE.
         with self.publish_lock, self.db.connect(write=True) as c:
@@ -229,7 +230,7 @@ class Storage:
                 raise
             return {'sha256': expected, 'duplicate': duplicate, 'name': name}
 
-    def _enqueue(self, temp, device_id, name, expected, size):
+    def _enqueue(self, temp, device_id, name, expected, size, replace=False):
         with self.publish_lock, self.db.connect(write=True) as c:
             if not c.execute("SELECT 1 FROM devices d JOIN activations a ON a.id=d.activation_id AND a.device_id=d.id "
                              "WHERE d.id=? AND d.enabled=1 AND d.role='sender' AND a.revoked=0", (device_id,)).fetchone():
@@ -252,8 +253,8 @@ class Storage:
                         os.fsync(directory_fd)
                     finally:
                         os.close(directory_fd)
-                c.execute('INSERT INTO deliveries(id,device_id,name,sha256,size,received_at) VALUES(?,?,?,?,?,?)',
-                          (identifier, device_id, name, expected, size, utcnow()))
+                c.execute('INSERT INTO deliveries(id,device_id,name,sha256,size,received_at,replace_confirmed) VALUES(?,?,?,?,?,?,?)',
+                          (identifier, device_id, name, expected, size, utcnow(), int(replace)))
                 c.commit()
             except BaseException:
                 if created and destination.exists() and os.path.samefile(temp, destination):

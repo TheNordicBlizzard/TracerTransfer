@@ -48,6 +48,8 @@ class Database:
                 if name not in columns:
                     c.execute(f'ALTER TABLE devices ADD COLUMN {name} {definition}')
             c.execute('CREATE UNIQUE INDEX IF NOT EXISTS devices_installation ON devices(installation_id)')
+            if 'replace_confirmed' not in {r[1] for r in c.execute('PRAGMA table_info(deliveries)')}:
+                c.execute('ALTER TABLE deliveries ADD COLUMN replace_confirmed INTEGER NOT NULL DEFAULT 0')
             # Old persisted human sessions are deliberately invalid after startup.
             c.execute('DELETE FROM sessions')
 

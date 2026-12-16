@@ -28,6 +28,8 @@ from delivery.state import State, atomic_json, protect_token, unprotect_token
 from configuration import get_default_server_url
 
 DEFAULT_SERVER = get_default_server_url()
+# A replacement confirmed at the store waits for the consumer to take the earlier file.
+REPLACE_WAIT_SECONDS = 3600
 
 
 def real_directory(path):
@@ -226,7 +228,18 @@ class DeliveryAgent:
         if until.tzinfo is None or until <= datetime.now(timezone.utc):
             raise ValueError('lease_expired')
 
-    def deliver(self, row):
+    def occupied(self, row, replace):
+        """The name is taken by other content. Never touch that file."""
+        if replace:
+            now = time.time()
+            since = min(row.get('waiting_since') or now, now)  # Tolerates clock corrections.
+            if now - since < REPLACE_WAIT_SECONDS:
+                # Nonterminal: the lease expires and the server offers this receipt again.
+                self.state.update(row['id'], phase='leased', waiting_since=since)
+                return
+        self.terminal(row, 'conflict', 'destination_conflict')
+
+    def deliver(self, row, replace=False):
         try:
             target = self.destination(row['name'])
         except ValueError:
@@ -236,7 +249,7 @@ class DeliveryAgent:
             if self.matches(target, row['sha256'], row['size']):
                 self.terminal(row, 'delivered')
             else:
-                self.terminal(row, 'conflict', 'destination_conflict')
+                self.occupied(row, replace)
             return
         fd, stage_path = tempfile.mkstemp(prefix='delivery-', suffix='.part', dir=self.staging)
         stage = Path(stage_path)
@@ -269,7 +282,7 @@ class DeliveryAgent:
                 if self.matches(target, row['sha256'], row['size']):
                     self.terminal(row, 'delivered')
                 else:
-                    self.terminal(row, 'conflict', 'destination_conflict')
+                    self.occupied(row, replace)
             except OSError:
                 self.terminal(row, 'uncertain', 'publication_failed')
                 raise
@@ -302,7 +315,7 @@ class DeliveryAgent:
                 self.state.remember(item)
             row = self.state.get(item['id'])
             if row['phase'] != 'terminal':
-                self.deliver(row)
+                self.deliver(row, item.get('replace') is True)
             row = self.state.get(item['id'])
             if row['phase'] == 'terminal':
                 self.ack(row)

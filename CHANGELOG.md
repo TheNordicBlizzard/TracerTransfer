@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.1.8] - 2026-12-16 — Pergunta antes de substituir um arquivo já enviado
+
+### Adicionado
+- **Pergunta antes de substituir:** se a loja lê de novo um arquivo com o mesmo nome e conteúdo diferente, o cliente mostra uma janela, mesmo com o programa na bandeja, e só envia depois do "Sim". "Não" descarta a leitura nova; fechar adia por 5 minutos.
+- **Substituição sem conflito:** com a confirmação, o Entregador espera até 1 hora o arquivo anterior sair da pasta do laboratório e então publica o novo. Nunca sobrescreve; passado o prazo, vira conflito como antes.
+- **Painel:** o detalhe da transferência mostra quando a substituição foi confirmada na loja.
+
+### Atenção ao implantar
+- Atualize o servidor primeiro, depois o Entregador e por último os clientes. O banco do servidor ganha a coluna `deliveries.replace_confirmed` (migração aditiva). Versões antigas continuam funcionando, mas sem a espera no laboratório.
+
 ## [0.1.7] - 2026-12-01 — Aviso na inicialização e painel de transferências
 
 ### Adicionado

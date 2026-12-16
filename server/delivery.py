@@ -61,7 +61,8 @@ class Delivery:
                 c.execute('UPDATE deliveries SET lease_holder=?,lease_hash=?,lease_until=? WHERE id=?',
                           (device['id'], fingerprint(token), until, row['id']))
                 items.append({k: row[k] for k in ('id', 'name', 'sha256', 'size')}
-                             | {'lease_token': token, 'lease_until': until})
+                             | {'lease_token': token, 'lease_until': until}
+                             | ({'replace': True} if row['replace_confirmed'] else {}))
         return {'items': items}
 
     @staticmethod
@@ -156,4 +157,4 @@ def register(app, db, storage, auth):
     def listing(request: Request):
         auth.user(request, admin=True)
         with db.connect() as c:
-            return [dict(r) for r in c.execute('SELECT id AS receipt_id,device_id,name,sha256,size,received_at,status,error,lease_holder,lease_until FROM deliveries ORDER BY received_at DESC LIMIT 1000')]
+            return [dict(r) for r in c.execute('SELECT id AS receipt_id,device_id,name,sha256,size,received_at,status,error,lease_holder,lease_until,replace_confirmed FROM deliveries ORDER BY received_at DESC LIMIT 1000')]

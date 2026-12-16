@@ -277,10 +277,20 @@ O TracerTransfer conta com um pipeline de atualização criptograficamente segur
 Se uma loja enviar um arquivo (ex: `611892.oma`) e na pasta de destino (`C:\FreeForm\Tracer`) já existir um arquivo com esse mesmo nome mas com hash SHA-256 diferente:
 1. O `TracerEntregador` interrompe a escrita para não corromper o cálculo da máquina e registra um conflito local no banco `C:\ProgramData\TracerTransfer-Delivery\data\delivery.sqlite3`.
 2. O servidor marca a entrega com status `conflict` (`destination_conflict`).
-3. **Para resolver:**
+3. Se a loja confirmou a substituição (veja abaixo), o `TracerEntregador` não marca conflito na hora: espera até 1 hora o arquivo anterior sair da pasta e então publica o novo. O arquivo que está na pasta nunca é sobrescrito.
+4. **Para resolver um conflito:**
    - Libere a pasta `C:\FreeForm\Tracer` (movendo ou processando o arquivo que estava ocupando o destino).
    - Remova o registro da entrega do banco local do entregador (`delivery.sqlite3`) para invalidar o cache terminal.
    - Altere o status no servidor para `pending`. O entregador processará e entregará o arquivo imediatamente.
+
+### Arquivo repetido na loja
+
+Quando o cliente lê um arquivo com o mesmo nome de outro já enviado, mas com conteúdo diferente, ele não envia: abre uma janela perguntando se a pessoa quer substituir.
+- **Sim, substituir:** o arquivo novo é enviado com a confirmação (cabeçalho `X-Tracer-Replace: 1`).
+- **Não, manter o já enviado:** o arquivo novo não é enviado. O original continua na pasta da loja.
+- **Fechar a janela:** a pergunta volta em 5 minutos.
+
+A pergunta vale para leituras registradas naquele computador. No modo `--headless`, sem tela, o envio continua automático.
 
 ---
 

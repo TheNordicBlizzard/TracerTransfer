@@ -220,7 +220,7 @@ def create_app(data_dir, max_size=20*1024*1024, *, output_dir=None, delivery_mod
         user = auth.user(request)
         with db.connect() as c:
             files = [dict(r) for r in c.execute('SELECT device_id,name,sha256,size,received_at FROM files ORDER BY received_at DESC LIMIT 1000')]
-            deliveries = ([dict(r) for r in c.execute('SELECT id AS receipt_id,device_id,name,sha256,size,received_at,status,error,lease_holder,lease_until FROM deliveries ORDER BY received_at DESC LIMIT 1000')]
+            deliveries = ([dict(r) for r in c.execute('SELECT id AS receipt_id,device_id,name,sha256,size,received_at,status,error,lease_holder,lease_until,replace_confirmed FROM deliveries ORDER BY received_at DESC LIMIT 1000')]
                           if user['role'] == 'admin' else [])
         maintenance={}
         try:

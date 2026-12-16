@@ -74,6 +74,8 @@ class State:
         self.db.execute('PRAGMA journal_mode=WAL')
         self.db.execute('PRAGMA synchronous=FULL')
         self.db.execute('CREATE TABLE IF NOT EXISTS deliveries (\n            id TEXT PRIMARY KEY, name TEXT NOT NULL, sha256 TEXT NOT NULL,\n            size INTEGER NOT NULL, lease_token TEXT NOT NULL, lease_until TEXT NOT NULL,\n            phase TEXT NOT NULL, result TEXT, error TEXT, stage TEXT,\n            acked INTEGER NOT NULL DEFAULT 0)')
+        if 'waiting_since' not in {r[1] for r in self.db.execute('PRAGMA table_info(deliveries)')}:
+            self.db.execute('ALTER TABLE deliveries ADD COLUMN waiting_since REAL')
         self.db.commit()
 
     def get(self, receipt_id):
@@ -86,7 +88,7 @@ class State:
                             (*(item[k] for k in ('id','name','sha256','size','lease_token','lease_until')), 'leased'))
 
     def update(self, receipt_id, **fields):
-        allowed = {'phase','result','error','stage','acked','lease_token','lease_until'}
+        allowed = {'phase','result','error','stage','acked','lease_token','lease_until','waiting_since'}
         if not fields or not set(fields) <= allowed:
             raise ValueError('Invalid journal fields')
         with self.db:

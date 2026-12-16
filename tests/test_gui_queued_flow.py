@@ -112,6 +112,21 @@ def test_graphical_activation_pause_delivery_and_conflict(tmp_path,monkeypatch,t
                 assert ui.metrics['awaiting_delivery'].get()=='0'
                 assert baseline.read_bytes()==b'SYNTHETIC PREEXISTING BACKLOG'
                 assert (output/baseline.name).read_bytes()==b'SYNTHETIC PREEXISTING BACKLOG'
+                # Same filename read again while the first file is still in the laboratory folder.
+                again=b'SYNTHETIC GUI FLOW - SECOND READING\r\n'
+                (source/'gui-flow.oma').write_bytes(again)
+                pump(ui.root,lambda:ui.replace_prompt.window is not None)
+                assert ui.metrics['awaiting_delivery'].get()=='0'
+                ui.replace_prompt.window.replace_button.invoke()
+                pump(ui.root,lambda:ui.metrics['awaiting_delivery'].get()=='1')
+                delivery.run_once()
+                assert (output/'gui-flow.oma').read_bytes()==content
+                (output/'gui-flow.oma').rename(tmp_path/'consumed.oma')
+                with app.state.db.connect(write=True) as c:  # Expire the lease instead of waiting 2 minutes.
+                    c.execute("UPDATE deliveries SET lease_until='2000-01-01T00:00:00+00:00' WHERE status='pending'")
+                delivery.run_once()
+                assert (output/'gui-flow.oma').read_bytes()==again
+                pump(ui.root,lambda:ui.metrics['sent'].get()=='3' and ui.metrics['review'].get()=='0')
                 (output/'conflict.vca').write_bytes(b'EXISTING SYNTHETIC DESTINATION')
                 (source/'conflict.vca').write_bytes(b'DIFFERENT SYNTHETIC CONTENT')
                 pump(ui.root,lambda:ui.metrics['awaiting_delivery'].get()=='1')

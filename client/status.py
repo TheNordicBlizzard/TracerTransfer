@@ -9,6 +9,7 @@ class Status:
     awaiting_delivery: int = 0
     conflicts: int = 0
     uncertain: int = 0
+    to_confirm: int = 0
     error: str | None = None
     paused: bool = False
     configured: bool = False

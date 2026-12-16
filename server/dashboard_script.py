@@ -93,7 +93,7 @@ function renderStores(){
 }
 function detailRow(item,columns){
  const row=styled('tr',undefined,'detail'),cell=element('td'),list=element('dl');
- for(const [label,value] of [['SHA-256',item.sha256],['Recibo',item.receipt_id],['Dispositivo',item.device_id],['Erro',item.error],['Reserva até',item.lease_until?timestamp(item.lease_until):'']]){
+ for(const [label,value] of [['SHA-256',item.sha256],['Recibo',item.receipt_id],['Dispositivo',item.device_id],['Substituição',item.replace_confirmed?'confirmada na loja':''],['Erro',item.error],['Reserva até',item.lease_until?timestamp(item.lease_until):'']]){
   list.append(element('dt',label),element('dd',value||'—'));
  }
  cell.colSpan=columns;cell.append(list);row.append(cell);

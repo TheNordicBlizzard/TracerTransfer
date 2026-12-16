@@ -15,6 +15,7 @@ import time
 from client.auth import Authorizer, AuthorizationError
 from client.state import Config, read_config, save_config, protect_token, COMPANY_SERVER, baseline_folder
 from client.activation import ActivationService
+from client.replace_window import ReplacePrompts
 from common.notice import Probe
 
 
@@ -170,6 +171,8 @@ def describe_status(status, *, activated, now=None):
         title, tone = 'Envios pausados', 'warning'
     elif status.error:
         title, tone = 'Atenção no envio', 'danger'
+    elif status.to_confirm:
+        title, tone = 'Arquivo repetido: aguardando sua resposta', 'warning'
     elif status.conflicts or status.uncertain:
         title, tone = 'Há arquivos para revisar', 'warning'
     elif not recent:
@@ -193,6 +196,7 @@ class ClientUI:
         from tkinter import ttk
         self.agent = agent
         self.agent.user_mode = True
+        self.agent.ask_replace = True
         self.service = ConfigurationService(agent.data_dir)
         self.events = queue.Queue()
         self.root = root if root is not None else tk.Tk()
@@ -204,6 +208,7 @@ class ClientUI:
         self.root.protocol('WM_DELETE_WINDOW', self.hide)
         self.tray = None
         self.closed = False
+        self.replace_prompt = ReplacePrompts(self.root, agent)
         self.busy = False
         self._configure_styles()
         frame = ttk.Frame(self.root, padding=(24, 18), style='Tracer.TFrame')
@@ -441,6 +446,7 @@ class ClientUI:
         self.closed = True
         self.agent.stop_event.set()
         self.code.set('')
+        self.replace_prompt.close()
         if self.tray:
             self.tray.stop()
         self.root.destroy()
@@ -487,7 +493,8 @@ class ClientUI:
             self.alert_label.pack_forget()
         for key in ('pending', 'awaiting_delivery', 'sent'):
             self.metrics[key].set(str(getattr(s, key)))
-        self.metrics['review'].set(str(s.conflicts+s.uncertain))
+        self.metrics['review'].set(str(s.conflicts+s.uncertain+s.to_confirm))
+        self.replace_prompt.update()
         while not self.events.empty():
             action, value = self.events.get_nowait()
             if action in ('done', 'activated', 'error'):

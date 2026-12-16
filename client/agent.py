@@ -2,6 +2,7 @@
 import hashlib
 import os
 from pathlib import Path
+import queue
 import sqlite3
 import tempfile
 import threading
@@ -25,6 +26,9 @@ class Agent:
         self.spool = self.data_dir / 'spool'
         self.spool.mkdir(exist_ok=True)
         self.transport = transport
+        self.ask_replace = False  # Only a visible UI can answer; headless keeps sending as before.
+        self.confirmations = ()  # Published snapshot, read by the UI without taking the lock.
+        self.decisions = queue.SimpleQueue()
         self.user_mode = False  # Final GUI never accepts the explicit test/direct path.
         self.clock = clock
         self.status = Status()
@@ -45,26 +49,89 @@ class Agent:
         if 'receipt_id' not in columns:
             self.db.execute('ALTER TABLE queue ADD COLUMN receipt_id TEXT')
             self.db.commit()
+        if 'replace' not in columns:
+            self.db.execute('ALTER TABLE queue ADD COLUMN "replace" INTEGER NOT NULL DEFAULT 0')
+        if 'captured_at' not in columns:
+            self.db.execute('ALTER TABLE queue ADD COLUMN captured_at REAL')
+        self.db.commit()
         observed_columns = {r[1] for r in self.db.execute('PRAGMA table_info(observations)')}
         if 'captured_signature' not in observed_columns:
             self.db.execute('ALTER TABLE observations ADD COLUMN captured_signature TEXT')
             self.db.commit()
         # Keep all nonterminal snapshots, including conflict/uncertain evidence.
-        known = {r[0] for r in self.db.execute("SELECT snapshot FROM queue WHERE state!='sent'")}
+        known = {r[0] for r in self.db.execute("SELECT snapshot FROM queue WHERE state NOT IN ('sent','discarded')")}
         for p in self.spool.iterdir():
             if str(p) not in known:
                 p.unlink(missing_ok=True)
 
     def _counts(self):
-        self.status.pending = self.db.execute("SELECT count(*) FROM queue WHERE state!='sent'").fetchone()[0]
+        self.status.pending = self.db.execute("SELECT count(*) FROM queue WHERE state NOT IN ('sent','discarded')").fetchone()[0]
         self.status.sent = self.db.execute("SELECT count(*) FROM queue WHERE state='sent'").fetchone()[0]
         self.status.awaiting_delivery = self.db.execute("SELECT count(*) FROM queue WHERE state='awaiting'").fetchone()[0]
         self.status.conflicts = self.db.execute("SELECT count(*) FROM queue WHERE state='conflict'").fetchone()[0]
         self.status.uncertain = self.db.execute("SELECT count(*) FROM queue WHERE state='uncertain'").fetchone()[0]
+        self.confirmations = self._confirmations()
+        self.status.to_confirm = len(self.confirmations)
         if not self.status.error:
-            row = self.db.execute("SELECT error FROM queue WHERE state!='sent' AND error IS NOT NULL ORDER BY rowid LIMIT 1").fetchone()
+            row = self.db.execute("SELECT error FROM queue WHERE state NOT IN ('sent','discarded') AND error IS NOT NULL ORDER BY rowid LIMIT 1").fetchone()
             if row:
                 self.status.error = row[0]
+
+    def _previous(self, name, rowid):
+        """Latest earlier reading with this filename that was sent or is on its way."""
+        # Filenames are ASCII on the server; NOCASE matches its comparison.
+        return self.db.execute("SELECT state,captured_at FROM queue WHERE name=? COLLATE NOCASE AND rowid<>? "
+                               "AND state NOT IN ('confirm','discarded') ORDER BY rowid DESC LIMIT 1", (name, rowid)).fetchone()
+
+    def _confirmations(self):
+        result = []
+        for rowid, path, sha, name in self.db.execute(
+                "SELECT rowid,path,sha,name FROM queue WHERE state='confirm' ORDER BY rowid").fetchall():
+            previous = self._previous(name, rowid)
+            result.append({'path': path, 'sha': sha, 'name': name,
+                           'delivered': bool(previous and previous[0] == 'sent'),
+                           'previous_at': previous[1] if previous else None})
+        return tuple(result)
+
+    def decide(self, path, sha, replace):
+        """Thread-safe: the UI never waits for an upload. Applied on the next cycle."""
+        self.decisions.put((path, sha, bool(replace)))
+
+    def _discard(self, rowid, snapshot):
+        self.db.execute("UPDATE queue SET state='discarded',error=NULL WHERE rowid=?", (rowid,))
+        self.db.commit()
+        Path(snapshot).unlink(missing_ok=True)
+
+    def _apply_decisions(self):
+        while True:
+            try:
+                path, sha, replace = self.decisions.get_nowait()
+            except queue.Empty:
+                return
+            row = self.db.execute("SELECT rowid,name,snapshot FROM queue WHERE path=? AND sha=? AND state='confirm'",
+                                  (path, sha)).fetchone()
+            if not row:
+                continue  # A newer reading already took its place.
+            rowid, name, snapshot = row
+            if not replace:
+                self._discard(rowid, snapshot)
+                continue
+            # Earlier readings still waiting here have not left this computer: drop them.
+            for old, old_snapshot in self.db.execute(
+                    "SELECT rowid,snapshot FROM queue WHERE name=? COLLATE NOCASE AND rowid<>? AND state='pending'",
+                    (name, rowid)).fetchall():
+                self._discard(old, old_snapshot)
+            self.db.execute("UPDATE queue SET state='pending',\"replace\"=1,attempts=0,next_retry=0 WHERE rowid=?", (rowid,))
+            self.db.commit()
+
+    def _ask_if_repeated(self, path, sha, name):
+        rowid = self.db.execute('SELECT rowid FROM queue WHERE path=? AND sha=?', (path, sha)).fetchone()[0]
+        # Only the newest reading is offered; an unanswered older one is obsolete.
+        for old, snapshot in self.db.execute("SELECT rowid,snapshot FROM queue WHERE name=? COLLATE NOCASE AND rowid<>? "
+                                             "AND state='confirm'", (name, rowid)).fetchall():
+            self._discard(old, snapshot)
+        if self.ask_replace and self._previous(name, rowid):
+            self.db.execute("UPDATE queue SET state='confirm' WHERE rowid=?", (rowid,))
 
     def _authorized_config(self, config):
         if self.user_mode:
@@ -132,9 +199,12 @@ class Agent:
                 dest.flush()
                 os.fsync(dest.fileno())
             sha = digest.hexdigest()
-            self.db.execute('INSERT OR IGNORE INTO queue(path,sha,name,snapshot) VALUES(?,?,?,?)',
-                (path, sha, source.name, str(snapshot)))
+            # Saving again a reading the operator had refused asks again.
+            self.db.execute("DELETE FROM queue WHERE path=? AND sha=? AND state='discarded'", (path, sha))
+            self.db.execute('INSERT OR IGNORE INTO queue(path,sha,name,snapshot,captured_at) VALUES(?,?,?,?,?)',
+                (path, sha, source.name, str(snapshot), self.clock()))
             if self.db.execute('SELECT changes()').fetchone()[0]:
+                self._ask_if_repeated(path, sha, source.name)
                 self.db.commit()
                 snapshot = None
             return True
@@ -172,8 +242,8 @@ class Agent:
     def _upload(self, config):
         token = unprotect_token(config.protected_token)
         with http_client(config.server_url, config.ca_file, self.transport) as client:
-            rows = self.db.execute("SELECT path,sha,name,snapshot,attempts,state,receipt_id FROM queue WHERE state IN ('pending','awaiting') AND next_retry<=? ORDER BY next_retry,rowid LIMIT 10", (self.clock(),)).fetchall()
-            for path, sha, name, snapshot, attempts, state, receipt in rows:
+            rows = self.db.execute("SELECT path,sha,name,snapshot,attempts,state,receipt_id,\"replace\" FROM queue WHERE state IN ('pending','awaiting') AND next_retry<=? ORDER BY next_retry,rowid LIMIT 10", (self.clock(),)).fetchall()
+            for path, sha, name, snapshot, attempts, state, receipt, replace in rows:
                 try:
                     if self.stop_event.is_set():
                         break
@@ -195,7 +265,8 @@ class Agent:
                         body.seek(0)
                         r = client.put('/api/files/' + quote(name, safe=''), content=body,
                             headers={'Authorization': f'Bearer {token}', 'X-Content-SHA256': sha,
-                                     'Content-Type': 'application/octet-stream'})
+                                     'Content-Type': 'application/octet-stream',
+                                     **({'X-Tracer-Replace': '1'} if replace else {})})
                     r.raise_for_status()
                     result = r.json()
                     if config.delivery_mode == 'direct':
@@ -265,6 +336,7 @@ class Agent:
         with self.lock:
             self.status.error = None
             try:
+                self._apply_decisions()
                 config = read_config(self.data_dir)
                 self.status.paused = config.paused
                 self.status.configured = bool(config.server_url and config.source_dir and config.protected_token
