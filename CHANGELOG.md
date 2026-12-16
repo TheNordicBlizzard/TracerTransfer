@@ -4,6 +4,7 @@
 
 ### Corrigido
 - **Abrir o cliente duas vezes:** em vez da janela de erro "Unhandled exception", aparece um aviso de que o programa já está aberto. Vale também quando a cópia aberta roda como administrador ("Acesso negado"). No início automático com o Windows, a segunda cópia fecha sem aviso.
+- **Salvar a configuração:** se o arquivo estiver sendo lido naquele instante, o cliente tenta de novo por até 2 segundos, em vez de mostrar "Acesso negado".
 
 ## [0.1.8] - 2026-12-16 — Pergunta antes de substituir um arquivo já enviado
 

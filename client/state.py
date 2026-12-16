@@ -11,6 +11,7 @@ import json
 import math
 import os
 import tempfile
+import time
 from pathlib import Path
 from urllib.parse import urlsplit
 from configuration import get_default_server_url, validate_server_url
@@ -90,6 +91,18 @@ def read_config(data_dir):
     return Config(**json.loads(p.read_text(encoding='utf-8'))).validate()
 
 
+def _replace(source, target, *, attempts=40, pause=0.05):
+    """Windows denies the swap while another thread (or antivirus) has the target open: wait briefly."""
+    for remaining in range(attempts - 1, -1, -1):
+        try:
+            os.replace(source, target)
+            return
+        except PermissionError:
+            if not remaining:
+                raise
+            time.sleep(pause)
+
+
 def save_config(data_dir, config):
     config.validate()
     p = Path(data_dir)
@@ -102,7 +115,7 @@ def save_config(data_dir, config):
             stream.write(json.dumps(asdict(config), indent=2))
             stream.flush()
             os.fsync(stream.fileno())
-        os.replace(tmp, target)
+        _replace(tmp, target)
     finally:
         tmp.unlink(missing_ok=True)
 
